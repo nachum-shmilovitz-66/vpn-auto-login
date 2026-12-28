@@ -144,6 +144,17 @@ enum CheckPointHistory {
         return new.contains { $0.contains("User cancelled the connection") } && !new.contains { $0.contains("Access denied") }
     }
 
+    // Check Point says "wrong user name or password" too when nobody approved on the phone.
+    // A wrong password is refused at once; one refused this long after the try was
+    // probably right, and the approval was missed.
+    static let approvalMissed: TimeInterval = 20
+
+    static func refusedLate(_ text: String, since: Date) -> Bool {
+        guard let line = lines(text, since: since).last(where: { $0.contains("Access denied") }),
+              let t = time(line, since: since) else { return false }
+        return t - since.timeIntervalSince1970 >= approvalMissed
+    }
+
     // ended by the user, in Check Point's own window or menu
     static func userEnded(_ text: String, since: Date) -> Bool {
         lines(text, since: since).contains { $0.contains("Disconnect initiated by user") || $0.contains("User cancelled the connection") }
@@ -154,23 +165,28 @@ enum CheckPointHistory {
         text.split(separator: "\n").last { $0.hasPrefix("[") && !$0.contains("Client state is") }.map(String.init)
     }
 
-    // [24 Dec 18:16:24] User cancelled the connection
     private static func lines(_ text: String, since: Date) -> [Substring] {
+        text.split(separator: "\n").filter { time($0, since: since) != nil }
+    }
+
+    private static let clock: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy dd MMM HH:mm:ss"
+        return f
+    }()
+
+    // [24 Dec 18:16:24] User cancelled the connection
+    // The time of a line, nil when it is older than `since`
+    private static func time(_ line: Substring, since: Date) -> TimeInterval? {
+        guard line.hasPrefix("["), let close = line.firstIndex(of: "]") else { return nil }
+        let day = line[line.index(after: line.startIndex)..<close]
         let from = since.timeIntervalSince1970.rounded(.down)
         let year = Calendar(identifier: .gregorian).component(.year, from: since)
-        return text.split(separator: "\n").filter { line in
-            guard line.hasPrefix("["), let close = line.firstIndex(of: "]") else { return false }
-            let day = line[line.index(after: line.startIndex)..<close]
-            // the log has no year, and a connection may last over New Year; lines from
-            // earlier this year come out as "too far ahead" when read as next year's
-            return [year, year + 1].contains { y in
-                guard let t = f.date(from: "\(y) \(day)")?.timeIntervalSince1970 else { return false }
-                return t >= from && t < from + 30 * 86400
-            }
-        }
+        // the log has no year, and a connection may last over New Year; lines from
+        // earlier this year come out as "too far ahead" when read as next year's
+        return [year, year + 1].compactMap { clock.date(from: "\($0) \(day)")?.timeIntervalSince1970 }
+            .first { $0 >= from && $0 < from + 30 * 86400 }
     }
 }
 

@@ -1,5 +1,5 @@
 // Menu bar wrapper for vpn-auto-login.sh.
-// Shows a shield in the menu bar, runs the watcher as a child process, and
+// Shows a cloud with a key in the menu bar, runs the watcher as a child process, and
 // offers: a short status (full last log line in its tooltip), FortiClient's VPN
 // connections (Connect to <name> / Disconnect <name>), Restart Code Filling, Settings,
 // Report a Problem (zip for support, built by lib/collect-report.sh), Check for
@@ -92,6 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             self?.refresh()
             self?.checkAutoReconnect()
+            self?.lookAtFortiClient()
             self?.lookForTokenDialog()
             self?.restartScriptIfDue()
             if let self = self { self.checkPoint.tick(userPresent: self.userPresent, networkUp: self.networkUp) }
@@ -124,8 +125,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 
     private func buildMenu() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        setIcon(active: false)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        setIcon(connected: false, busy: false)
 
         let menu = NSMenu()
         statusLine.isEnabled = false
@@ -413,6 +414,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     // FortiClient's VPN service as macOS sees it: Connected, Connecting, Disconnected,
     // Disconnecting; nil when FortiClient has none
     private func vpnState() -> String? {
+        let state = readVPNState()
+        fortiState = (state, Date())
+        return state
+    }
+
+    private var fortiState: (state: String?, at: Date) = (nil, .distantPast)
+
+    // from the main timer, for the icon; auto-reconnect often has just asked
+    private func lookAtFortiClient() {
+        guard fortiChosen, !vpnProfiles.isEmpty, Date().timeIntervalSince(fortiState.at) >= 5 else { return }
+        _ = vpnState()
+    }
+
+    // the VPN apps this app looks after, for the icon and its tooltip
+    private var vpns: [MenuBarIcon.VPN] {
+        var all: [MenuBarIcon.VPN] = []
+        if fortiChosen, !vpnProfiles.isEmpty {
+            let state = fortiState.state ?? "Disconnected"
+            all.append(.init(app: "FortiClient", connectedTo: state == "Connected" ? lastVPN ?? "VPN" : nil,
+                             doing: state.hasSuffix("ing") ? state.lowercased() + "…" : connectingTo != nil ? "connecting…" : nil))
+        }
+        if checkPoint.inUse {
+            let site = checkPoint.site
+            all.append(.init(app: "Check Point", connectedTo: site?.connected ?? false ? site?.name : nil,
+                             doing: checkPoint.pending ?? (site?.changing ?? false ? checkPoint.summary : nil)))
+        }
+        return all
+    }
+
+    private func readVPNState() -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/sbin/scutil")
         p.arguments = ["--nc", "list"]
@@ -911,6 +942,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private var reconnectWait: String?                // why a due reconnect waits (logged once)
     private var autoAttempt = false                   // the connect under way was started by auto-reconnect
     private var wasConnected = false
+    private var iconShown: (connected: Bool, busy: Bool)?   // set again only when it changes
     private var connectedAtSleep = false
     private var userDisconnectAt = Date.distantPast
 
@@ -1593,14 +1625,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             : failed ? "FortiClient: last login failed"
             : "Watching for VPN logins"
         statusLine.toolTip = last.isEmpty ? nil : last
-        setIcon(active: busy || connectingTo != nil)
-        statusItem.button?.toolTip = "VPN Auto Login" + (last.isEmpty ? "" : ": " + last)
+        let vpns = self.vpns
+        setIcon(connected: MenuBarIcon.connected(vpns), busy: busy || connectingTo != nil)
+        let news = !trusted || !running || busy || failed || (usesFortiClient && !hasEmail)
+        let tip = MenuBarIcon.toolTip(vpns, note: news ? statusLine.title : nil)
+        if statusItem.button?.toolTip != tip { statusItem.button?.toolTip = tip }   // setting it closes an open one
     }
 
-    private func setIcon(active: Bool) {
-        let name = active ? "lock.shield.fill" : "lock.shield"
-        if let img = NSImage(systemSymbolName: name, accessibilityDescription: "VPN Auto Login") {
-            img.isTemplate = true
+    private func setIcon(connected: Bool, busy: Bool) {
+        guard iconShown == nil || iconShown! != (connected, busy) else { return }
+        iconShown = (connected, busy)
+        if let img = MenuBarIcon.image(connected: connected, busy: busy) {
             statusItem.button?.image = img
         } else {
             statusItem.button?.title = "VPN"

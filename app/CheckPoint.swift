@@ -305,7 +305,10 @@ final class CheckPointLogin {
             askPassword(.offer)
         case .pause:
             persist()
-            if dialog?.refused ?? false {
+            if dialog?.refused ?? false, let last = policy.lastTry, CheckPointHistory.refusedLate(CheckPointTool.history(), since: last) {
+                log("checkpoint: refused long after the try, so the approval was probably missed; not trying again until you say so")
+                askPassword(.paused)
+            } else if dialog?.refused ?? false {
                 store.set(true, forKey: "checkPointRefused")
                 log("checkpoint: Check Point refused the user name or password; not trying again until the password is saved again")
                 // a notification alone is easy to miss, and then the app just seems to do nothing
@@ -375,8 +378,8 @@ final class CheckPointLogin {
             a.informativeText = "Enter it again; Show password helps against typos.\n\nUntil then nothing is filled in, " +
                 "because more wrong tries could lock your account."
         case .paused:
-            a.informativeText = "Automatic login is paused. Enter the password again, or choose Try Saved Password " +
-                "if you only missed the approval on your phone."
+            a.informativeText = "Automatic login is paused. If you only missed the approval on your phone, choose " +
+                "Try Saved Password. If your password has changed, enter the new one."
         case .menu, .offer:
             a.informativeText = "VPN Auto Login fills it in and presses Connect when the Check Point dialog opens. " +
                 "You still approve the login on your phone.\n\nIt is stored in your macOS Keychain."

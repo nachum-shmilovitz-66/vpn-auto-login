@@ -1,6 +1,6 @@
 # VPN Auto Login (macOS)
 
-Logs in to FortiClient and Check Point VPN for you, from a shield icon in the menu
+Logs in to FortiClient and Check Point VPN for you, from a cloud icon in the menu
 bar. (Until 1.0.6 it was called Forti Auto Login.)
 
 **Check Point Endpoint Security:** fills the password you saved into the login dialog
@@ -75,7 +75,8 @@ and disconnects Check Point. All of this shows only when Check Point is installe
   password cannot lock your account. The app then asks, now and
   each time the dialog opens: enter the password again, or try the saved one again.
   Picking Connect in the menu tries it again too, except after Check Point refused the
-  password. **Show password** in the save window helps against typos.
+  password at once. A refusal after 20 seconds or more usually means that the approval on
+  the phone was missed, although Check Point calls it a wrong password too. **Show password** in the save window helps against typos.
 - A login you cancel does not count as one that failed (up to twice in a row). Check
   Point's own log tells the two apart.
 - **Reconnect when the VPN drops** in Settings: when the connection goes down and you did
@@ -152,12 +153,12 @@ the right profile if needed.
 ```
 
 Compiles `app/VPNAutoLogin.swift` (needs Xcode command line tools) into
-`app/build/Release.noindex/VPN Auto Login.app`: a shield icon in the menu bar that runs the
+`app/build/Release.noindex/VPN Auto Login.app`: a cloud with a key in the menu bar that runs the
 watcher as a child process. The script and `lib/` are copied inside the bundle, so
 the app is self-contained; rerun `make-app.sh` after editing the scripts. The build
 stays inside the project (the `.noindex` folder keeps it out of Spotlight), so the
 only copy on the Mac is the one `make-pkg.sh`'s installer puts in /Applications; to
-test a build without installing it, quit the installed app and open the build. Filled shield = handling a dialog right now. Its menu
+test a build without installing it, quit the installed app and open the build. The icon is green while at least one VPN is connected and has no color when none is; filled without color = logging in right now. Point at it to see which VPN is connected. Its menu
 shows a short status (hover it for the last log line), FortiClient's connections
 (`Connect to <name>` for each, or `Disconnect <name>` while connected), the same for
 Check Point, and offers Settings…, Restart Code Filling (starts again the part that fills in the FortiClient code), Report a Problem…, Check for Updates…, About (version and GitHub link), Quit.
@@ -283,6 +284,7 @@ https://github.com/nachum-shmilovitz-66/vpn-auto-login/releases.
 | 1.1.0   | 2026-12-24 | New name: VPN Auto Login (was Forti Auto Login); settings, permissions and log move over, and the old app is replaced. Check Point: the password saved in the Keychain is filled into the login dialog and Connect is pressed, with an offer to save it when the dialog opens (with Show password); one try per dialog, then it pauses and asks, so a wrong password cannot lock the account. Automatic Check Point login can be turned off per network, for the office. The menu and Settings have a section for each VPN app. Cmd+V works in the app's text fields. |
 | 1.1.1   | 2026-12-24 | The app detects the office by itself (it asks the network's DNS servers for the company's login servers) and asks the user only when the network does not tell, once per network. Connect and Disconnect for Check Point in the menu, with its state; the menu keeps the actions, and all options are in Settings. Fix: a Check Point login that went through is recognized, so the next one no longer looks like a failed try. |
 | 1.1.5   | 2026-12-24 | The two VPNs no longer hold each other up: a question about one leaves the menu and the other VPN working, and a Check Point connection is not mistaken for FortiClient's. FortiClient: the last connection is first in the menu, Cancel Connecting, the menu follows FortiClient at once when a login is cancelled or fails, and the token dialog of the next try is filled in. Check Point: reconnects when the VPN drops (one try, not after you disconnect, not at the office), a cancelled login no longer counts as a failed one, and Connect replaces Resume Automatic Login. Settings chooses which VPN apps to look after. Settings has tabs and no Save button, with Open Log in General. Restart Watcher is now called Restart Code Filling. **Update from any older version:** they started a small program about every 2 seconds, which left connections open in macOS's WindowServer, and after days or weeks of running that could log you out of the Mac. The app now looks for the token dialog itself. |
+| 1.1.6   | 2026-12-28 | Check Point: a login refused only after 20 seconds or more no longer counts as a wrong password, because the approval on the phone was probably missed. The app then offers Try Saved Password, and Connect in the menu tries again too. The menu bar icon is new and bigger, a cloud with a key: green while a VPN is connected, without color when none is. Its tooltip says in short which VPN is connected. |
 
 To cut a new release: bump the patch number in `VERSION`, then
 

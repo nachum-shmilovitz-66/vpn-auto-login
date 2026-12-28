@@ -252,6 +252,12 @@ func yes(_ name: String, _ got: Bool, _ want: Bool) { same(name, "\(got)", "\(wa
 yes("Check Point's log: cancelled", CheckPointHistory.cancelled(cut, since: at("2026-12-24 18:16:02")), true)
 yes("Check Point's log: an older cancel does not count", CheckPointHistory.cancelled(cut, since: at("2026-12-24 18:16:25")), false)
 yes("Check Point's log: a year-old cancel does not count", CheckPointHistory.cancelled(cut, since: at("2027-12-24 18:20:00")), false)
+let denied = "IKE connection failed, error code=-1000. Reason: Access denied - wrong user name or password \n"
+let tried = at("2026-12-24 18:16:30")
+yes("Check Point's log: refused at once, a wrong password", CheckPointHistory.refusedLate("[24 Dec 18:16:33] " + denied, since: tried), false)
+yes("Check Point's log: refused after a minute, no approval", CheckPointHistory.refusedLate("[24 Dec 18:17:26] " + denied, since: tried), true)
+yes("Check Point's log: an earlier refusal does not count", CheckPointHistory.refusedLate("[24 Dec 18:15:00] " + denied, since: tried), false)
+yes("Check Point's log: no refusal", CheckPointHistory.refusedLate("[24 Dec 18:17:26] User cancelled the connection\n", since: tried), false)
 yes("Check Point's log: refused is never cancelled", CheckPointHistory.cancelled(cut + "[24 Dec 18:16:31] IKE connection failed, error code=-1000. Reason: Access denied - wrong user name or password \n", since: at("2026-12-24 18:16:02")), false)
 yes("Check Point's log: over New Year", CheckPointHistory.cancelled("[1 Jan 00:00:10] User cancelled the connection", since: at("2026-12-31 23:59:50")), true)
 yes("Check Point's log: a logoff is not the user's disconnect", CheckPointHistory.userEnded("[24 Dec 18:11:28] logoff event, state connected, disconnecting user\n", since: at("2026-12-24 14:00:00")), false)
@@ -307,6 +313,58 @@ if command -v swiftc >/dev/null; then
         while IFS='|' read -r r name; do [[ "$r" == ok ]] && ok "$name" || bad "$name"; done < <("$T/settings" 2>/dev/null || echo "bad|the test ended early")
     else
         bad "Settings window compiles" "$(grep error "$T/settings.err" | head -3)"
+    fi
+else
+    echo "  skip  swiftc not installed"
+fi
+echo "Menu bar icon (app/MenuBarIcon.swift)"
+if command -v swiftc >/dev/null; then
+    mkdir -p "$T/icon"; cp "$DIR/app/MenuBarIcon.swift" "$T/icon/"
+    cat > "$T/icon/main.swift" <<'SWIFT'
+import AppKit
+_ = NSApplication.shared
+typealias VPN = MenuBarIcon.VPN
+func check(_ name: String, _ good: Bool) { print((good ? "ok" : "bad") + "|" + name) }
+let off = VPN(app: "FortiClient", connectedTo: nil), on = VPN(app: "Check Point", connectedTo: "Office VPN")
+check("nothing connected: no color", !MenuBarIcon.connected([off, VPN(app: "Check Point", connectedTo: nil)]) && !MenuBarIcon.connected([]))
+check("one connected is enough for green", MenuBarIcon.connected([off, on]))
+check("connecting is not connected", !MenuBarIcon.connected([VPN(app: "Check Point", connectedTo: nil, doing: "connecting…")]))
+check("tooltip: which VPN is connected", MenuBarIcon.toolTip([off, on], note: nil) == "FortiClient: not connected\nCheck Point: connected to Office VPN")
+check("tooltip: connecting, and a note", MenuBarIcon.toolTip([VPN(app: "FortiClient", connectedTo: nil, doing: "connecting…")], note: "Stopped") == "FortiClient: connecting…\nStopped")
+check("tooltip: no VPN app", MenuBarIcon.toolTip([], note: nil) == "VPN Auto Login")
+// the drawn color, as (red, green, blue, share of the picture that is drawn)
+func color(_ im: NSImage, _ look: NSAppearance.Name) -> (Double, Double, Double, Double) {
+    let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 40, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: r)
+    NSAppearance(named: look)!.performAsCurrentDrawingAppearance { im.draw(in: NSRect(x: 0, y: 0, width: 40, height: 40)) }
+    var sum = (0.0, 0.0, 0.0), n = 0.0
+    for x in 0..<40 { for y in 0..<40 { if let c = r.colorAt(x: x, y: y), c.alphaComponent > 0.9 {
+        sum.0 += c.redComponent; sum.1 += c.greenComponent; sum.2 += c.blueComponent; n += 1 } } }
+    return (sum.0 / n, sum.1 / n, sum.2 / n, n / 1600)
+}
+let plain = MenuBarIcon.image(connected: false, busy: false)?.size ?? .zero
+check("bigger than the old icon, and fits the menu bar", plain.width >= 22 && plain.height >= 17 && plain.height <= 22)
+check("the icon does not change its size", [(true, false), (false, true), (true, true)].allSatisfy { MenuBarIcon.image(connected: $0.0, busy: $0.1)?.size == plain })
+for busy in [false, true] {
+    let what = busy ? "filling in" : "idle"
+    check("not connected, \(what): macOS picks black or white", MenuBarIcon.image(connected: false, busy: busy)?.isTemplate ?? false)
+    guard let im = MenuBarIcon.image(connected: true, busy: busy) else { check("connected, \(what): there is an icon", false); continue }
+    let d = color(im, .darkAqua), l = color(im, .aqua)
+    check("connected, \(what): green", !im.isTemplate && [d, l].allSatisfy { $0.1 > $0.0 + 0.3 && $0.1 > $0.2 + 0.3 && $0.3 > 0.05 && $0.3 < 0.9 })
+    check("connected, \(what): darker on a light menu bar", l.1 < d.1 - 0.1)
+    // on an opaque background (the menu is open): the corner keeps its color
+    let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 40, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: r)
+    NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).set(); NSRect(x: 0, y: 0, width: 40, height: 40).fill()
+    im.draw(in: NSRect(x: 0, y: 0, width: 40, height: 40))
+    let corner = r.colorAt(x: 0, y: 0)!
+    check("connected, \(what): colors only the shape", corner.redComponent > 0.8 && corner.greenComponent < 0.3)
+}
+SWIFT
+    if swiftc -swift-version 5 -o "$T/icon/run" "$T/icon/"*.swift 2>"$T/icon/err"; then
+        while IFS='|' read -r r name; do [[ "$r" == ok ]] && ok "$name" || bad "$name"; done < <("$T/icon/run" || echo "bad|the test ended early")
+    else
+        bad "Menu bar icon compiles" "$(grep error "$T/icon/err" | head -3)"
     fi
 else
     echo "  skip  swiftc not installed"
