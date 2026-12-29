@@ -263,7 +263,29 @@ yes("Check Point's log: over New Year", CheckPointHistory.cancelled("[1 Jan 00:0
 yes("Check Point's log: a logoff is not the user's disconnect", CheckPointHistory.userEnded("[24 Dec 18:11:28] logoff event, state connected, disconnecting user\n", since: at("2026-12-24 14:00:00")), false)
 yes("Check Point's log: disconnected by the user", CheckPointHistory.userEnded(cut, since: at("2026-12-24 14:00:00")), true)
 same("Check Point's log: trac's own lines are no news", CheckPointHistory.lastEvent(cut), "[24 Dec 18:16:24] User cancelled the connection")
+// 28 Dec: a renewal nobody approved, then the app's own reconnect, without a dialog
+let renew = "[28 Dec 21:14:42] Authentication is about to expire, trying to reauthenticate (0x2)\n[28 Dec 21:14:51] Starting re-authentication (0x2)\n"
+let lapsed = "[28 Dec 21:16:02] Client state is connected\n[28 Dec 21:16:02] State is connected. Failed to reauthenticate. Disconnecting (0x2).\n"
+let again = "[28 Dec 21:16:17] User pressed connect\n[28 Dec 21:16:18] Starting new connection (0x2)\n[28 Dec 21:16:18] Policy changed, restarting connection (0x2)\n[28 Dec 21:16:18] Starting new connection (0x2)\n"
+let nobody = "[28 Dec 21:17:28] IKE connection failed, error code=-1000. Reason: Negotiation with site failed.\n[28 Dec 21:17:29] Failed to connect (0x2)\n"
+let t2 = at("2026-12-28 21:14:51"), t3 = at("2026-12-28 21:16:17")
+func login(_ name: String, _ text: String, _ since: Date, _ want: CheckPointHistory.Login) { same("Check Point login: " + name, "\(CheckPointHistory.login(text, since: since))", "\(want)") }
+login("nothing yet", "", t2, .init())
+login("a renewal waits, though the VPN is still connected", renew, t2, .init(state: .waiting, requests: 1, renewal: true))
+login("a renewal that was approved", renew + "[28 Dec 21:15:07] State is connected. Reauthentication succeeded (0x2)\n", t2, .init(state: .succeeded, requests: 1, renewal: true))
+login("a renewal nobody approved", renew + lapsed, t2, .init(state: .failed, requests: 1, renewal: true))
+login("a reconnect asks once, though it is logged twice", renew + lapsed + again, t3, .init(state: .waiting, requests: 1))
+login("a reconnect nobody approved", renew + lapsed + again + nobody, t3, .init(state: .failed, requests: 1))
+login("an earlier failure does not count", renew + lapsed, t3, .init())
+login("connected", again + "[28 Dec 21:16:30] Connection was successfully established (0x2)\n", t3, .init(state: .succeeded, requests: 1))
+login("cancelled", again + "[28 Dec 21:16:40] User cancelled the connection\n", t3, .init(state: .cancelled, requests: 1))
+login("refused", again + "[28 Dec 21:16:20] " + denied + "[28 Dec 21:16:20] Failed to connect (0x2)\n", t3, .init(state: .failed, requests: 1, denied: true))
+login("Check Point asks again by itself", renew + "[28 Dec 21:16:01] State is connected. Failed to reauthenticate. Trying to reauthenticate again (0x2) in 0 seconds\n[28 Dec 21:16:01] Starting re-authentication (0x2)\n", t2, .init(state: .waiting, requests: 2, renewal: true))
+p = CheckPointPolicy(); _ = go(.ready, 0); _ = go(.none, 5); p.renewalMissed()
+check("after a missed renewal: one more fill, then it asks", [go(.ready, 86), go(.none, 90), go(.ready, 160)], [.fill, .nothing, .pause])
 var k = CheckPointKeep()
+k.connected(); k.giveUp(); k.down(now: t0); yes("reconnect: not after a refused password", k.isDue(now: t0 + 60) || k.willTry, false)
+k = CheckPointKeep()
 k.down(now: t0); yes("reconnect: never connected, stays off", k.isDue(now: t0 + 60), false)
 k.connected(); k.down(now: t0)
 yes("reconnect: not at once", k.isDue(now: t0 + 5), false)
@@ -326,40 +348,28 @@ _ = NSApplication.shared
 typealias VPN = MenuBarIcon.VPN
 func check(_ name: String, _ good: Bool) { print((good ? "ok" : "bad") + "|" + name) }
 let off = VPN(app: "FortiClient", connectedTo: nil), on = VPN(app: "Check Point", connectedTo: "Office VPN")
-check("nothing connected: no color", !MenuBarIcon.connected([off, VPN(app: "Check Point", connectedTo: nil)]) && !MenuBarIcon.connected([]))
-check("one connected is enough for green", MenuBarIcon.connected([off, on]))
+check("nothing connected", !MenuBarIcon.connected([off, VPN(app: "Check Point", connectedTo: nil)]) && !MenuBarIcon.connected([]))
+check("one connected is enough", MenuBarIcon.connected([off, on]))
 check("connecting is not connected", !MenuBarIcon.connected([VPN(app: "Check Point", connectedTo: nil, doing: "connecting…")]))
 check("tooltip: which VPN is connected", MenuBarIcon.toolTip([off, on], note: nil) == "FortiClient: not connected\nCheck Point: connected to Office VPN")
 check("tooltip: connecting, and a note", MenuBarIcon.toolTip([VPN(app: "FortiClient", connectedTo: nil, doing: "connecting…")], note: "Stopped") == "FortiClient: connecting…\nStopped")
 check("tooltip: no VPN app", MenuBarIcon.toolTip([], note: nil) == "VPN Auto Login")
-// the drawn color, as (red, green, blue, share of the picture that is drawn)
-func color(_ im: NSImage, _ look: NSAppearance.Name) -> (Double, Double, Double, Double) {
+// how much of the picture is drawn
+func drawn(_ im: NSImage?) -> Double {
     let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 40, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: r)
-    NSAppearance(named: look)!.performAsCurrentDrawingAppearance { im.draw(in: NSRect(x: 0, y: 0, width: 40, height: 40)) }
-    var sum = (0.0, 0.0, 0.0), n = 0.0
-    for x in 0..<40 { for y in 0..<40 { if let c = r.colorAt(x: x, y: y), c.alphaComponent > 0.9 {
-        sum.0 += c.redComponent; sum.1 += c.greenComponent; sum.2 += c.blueComponent; n += 1 } } }
-    return (sum.0 / n, sum.1 / n, sum.2 / n, n / 1600)
+    im?.draw(in: NSRect(x: 0, y: 0, width: 40, height: 40))
+    var n = 0.0
+    for x in 0..<40 { for y in 0..<40 { n += Double(r.colorAt(x: x, y: y)?.alphaComponent ?? 0) } }
+    return n / 1600
 }
-let plain = MenuBarIcon.image(connected: false, busy: false)?.size ?? .zero
-check("bigger than the old icon, and fits the menu bar", plain.width >= 22 && plain.height >= 17 && plain.height <= 22)
-check("the icon does not change its size", [(true, false), (false, true), (true, true)].allSatisfy { MenuBarIcon.image(connected: $0.0, busy: $0.1)?.size == plain })
-for busy in [false, true] {
-    let what = busy ? "filling in" : "idle"
-    check("not connected, \(what): macOS picks black or white", MenuBarIcon.image(connected: false, busy: busy)?.isTemplate ?? false)
-    guard let im = MenuBarIcon.image(connected: true, busy: busy) else { check("connected, \(what): there is an icon", false); continue }
-    let d = color(im, .darkAqua), l = color(im, .aqua)
-    check("connected, \(what): green", !im.isTemplate && [d, l].allSatisfy { $0.1 > $0.0 + 0.3 && $0.1 > $0.2 + 0.3 && $0.3 > 0.05 && $0.3 < 0.9 })
-    check("connected, \(what): darker on a light menu bar", l.1 < d.1 - 0.1)
-    // on an opaque background (the menu is open): the corner keeps its color
-    let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 40, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: r)
-    NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).set(); NSRect(x: 0, y: 0, width: 40, height: 40).fill()
-    im.draw(in: NSRect(x: 0, y: 0, width: 40, height: 40))
-    let corner = r.colorAt(x: 0, y: 0)!
-    check("connected, \(what): colors only the shape", corner.redComponent > 0.8 && corner.greenComponent < 0.3)
-}
+let idle = MenuBarIcon.image(connected: false), connected = MenuBarIcon.image(connected: true)
+let size = idle?.size ?? .zero
+check("bigger than the old icon, and fits the menu bar", size.width >= 22 && size.height >= 17 && size.height <= 22)
+check("the icon does not change its size", connected?.size == size)
+check("never a color of its own: macOS picks black or white", idle?.isTemplate == true && connected?.isTemplate == true)
+check("connected is clearly fuller than not connected", drawn(idle) > 0.05 && drawn(connected) > drawn(idle) * 1.5)
+check("the state is not shown by the picture alone", idle?.accessibilityDescription != connected?.accessibilityDescription)
 SWIFT
     if swiftc -swift-version 5 -o "$T/icon/run" "$T/icon/"*.swift 2>"$T/icon/err"; then
         while IFS='|' read -r r name; do [[ "$r" == ok ]] && ok "$name" || bad "$name"; done < <("$T/icon/run" || echo "bad|the test ended early")

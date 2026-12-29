@@ -82,6 +82,10 @@ and disconnects Check Point. All of this shows only when Check Point is installe
 - **Reconnect when the VPN drops** in Settings: when the connection goes down and you did
   not disconnect it, the app connects again after 10 seconds. One try per drop, because
   you approve every login on your phone; not at the office, not while the screen is locked.
+- **Renewal about every 12 hours:** Check Point asks for a new login while the VPN is
+  connected, and disconnects when nobody approves it on the phone within about 70 seconds. The app
+  notifies you each time an approval is needed. After a missed one it connects again once; if that is missed
+  too, a message with **Connect** says that Check Point is disconnected. The message does not take the keyboard.
 - **Not at the office:** on a Mac that belongs to a company domain, the app notices by itself that
   it is at the office, because the network's DNS servers know the company's login servers
   there. Check Point is then left alone. If a network does not answer, the app asks once
@@ -158,7 +162,7 @@ watcher as a child process. The script and `lib/` are copied inside the bundle, 
 the app is self-contained; rerun `make-app.sh` after editing the scripts. The build
 stays inside the project (the `.noindex` folder keeps it out of Spotlight), so the
 only copy on the Mac is the one `make-pkg.sh`'s installer puts in /Applications; to
-test a build without installing it, quit the installed app and open the build. The icon is green while at least one VPN is connected and has no color when none is; filled without color = logging in right now. Point at it to see which VPN is connected. Its menu
+test a build without installing it, quit the installed app and open the build. The icon is filled while at least one VPN is connected and an outline when none is. Point at it to see which VPN is connected. Its menu
 shows a short status (hover it for the last log line), FortiClient's connections
 (`Connect to <name>` for each, or `Disconnect <name>` while connected), the same for
 Check Point, and offers Settings…, Restart Code Filling (starts again the part that fills in the FortiClient code), Report a Problem…, Check for Updates…, About (version and GitHub link), Quit.
@@ -285,6 +289,7 @@ https://github.com/nachum-shmilovitz-66/vpn-auto-login/releases.
 | 1.1.1   | 2026-12-24 | The app detects the office by itself (it asks the network's DNS servers for the company's login servers) and asks the user only when the network does not tell, once per network. Connect and Disconnect for Check Point in the menu, with its state; the menu keeps the actions, and all options are in Settings. Fix: a Check Point login that went through is recognized, so the next one no longer looks like a failed try. |
 | 1.1.5   | 2026-12-24 | The two VPNs no longer hold each other up: a question about one leaves the menu and the other VPN working, and a Check Point connection is not mistaken for FortiClient's. FortiClient: the last connection is first in the menu, Cancel Connecting, the menu follows FortiClient at once when a login is cancelled or fails, and the token dialog of the next try is filled in. Check Point: reconnects when the VPN drops (one try, not after you disconnect, not at the office), a cancelled login no longer counts as a failed one, and Connect replaces Resume Automatic Login. Settings chooses which VPN apps to look after. Settings has tabs and no Save button, with Open Log in General. Restart Watcher is now called Restart Code Filling. **Update from any older version:** they started a small program about every 2 seconds, which left connections open in macOS's WindowServer, and after days or weeks of running that could log you out of the Mac. The app now looks for the token dialog itself. |
 | 1.1.6   | 2026-12-28 | Check Point: a login refused only after 20 seconds or more no longer counts as a wrong password, because the approval on the phone was probably missed. The app then offers Try Saved Password, and Connect in the menu tries again too. The menu bar icon is new and bigger, a cloud with a key: green while a VPN is connected, without color when none is. Its tooltip says in short which VPN is connected. |
+| 1.1.7   | 2026-12-29 | Check Point: the app follows each login to its end. It asks you to approve on your phone each time Check Point needs it, also when no login window opens, and a message with Connect says when the login failed and the VPN is disconnected. The menu shows "approve on your phone" and "last login failed". A renewal that still waits for your approval is no longer logged as connected, and a refused password is not sent again by itself. The menu bar icon has no color any more, like the other icons there: filled while a VPN is connected, an outline when none is. |
 
 To cut a new release: bump the patch number in `VERSION`, then
 

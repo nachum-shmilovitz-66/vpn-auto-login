@@ -99,6 +99,11 @@ final class CheckPointLogin {
     private var keep: CheckPointKeep
     private var historySeen: Date?, lastEvent: String?, lookAgain = Date.distantPast
     private var sawDialog = false
+    // the login under way that this app started or filled in, followed through Check Point's log
+    private var attempt: Date?, told = 0, attemptSeen: Date?
+    private var waiting = false     // for the approval on the phone
+    private var missed = false      // the last login failed; shown in the menu
+    private var settled = Date.distantPast   // until then "connected" may be the connection that just failed
 
     init(log: @escaping (String) -> Void, notify: @escaping (String) -> Void) {
         self.log = log
@@ -120,6 +125,8 @@ final class CheckPointLogin {
             if !newValue {   // chosen again later, it must not connect by itself
                 keep.userDisconnects()
                 store.set(false, forKey: "checkPointWanted")
+                attempt = nil
+                waiting = false
             }
         }
     }
@@ -138,9 +145,11 @@ final class CheckPointLogin {
 
     // for the menu's section title
     var summary: String {
+        if waiting { return "approve on your phone…" }
         if let p = pending { return p }
         if let s = site, s.connected { return "connected to " + s.name }
         if let s = site, s.changing { return s.status.lowercased() + "…" }
+        if missed { return "last login failed" }
         guard automatic else { return "automatic login off" }
         return OfficeNetwork.place == .office ? "off at the office" : !hasPassword ? "no password saved" : policy.paused ? "paused" : "automatic login on"
     }
@@ -150,10 +159,14 @@ final class CheckPointLogin {
     func refreshStatus(_ done: (() -> Void)? = nil) {
         CheckPointTool.run(["info"]) { ok, out in
             self.site = ok ? CheckPointSite.main(CheckPointSite.parse(out)) : nil
-            if self.site?.connected ?? false, self.policy.lastTry != nil { self.policy.wentThrough(); self.persist() }
+            if self.site?.connected ?? false, let last = self.policy.lastTry, !self.renewing(since: last) {
+                self.policy.wentThrough()
+                self.persist()
+            }
             if let s = self.site {
                 if s.connected {
-                    self.keep.connected()
+                    // a renewal under way, or failed a moment ago, still shows as connected
+                    if self.attempt == nil, Date() >= self.settled { self.keep.connected(); self.missed = false }
                     self.store.set(Date().timeIntervalSince1970, forKey: "checkPointLastUp")
                 } else if s.changing { self.keep.changing() } else { self.keep.down(now: Date()) }
                 self.store.set(self.keep.wanted, forKey: "checkPointWanted")
@@ -162,7 +175,103 @@ final class CheckPointLogin {
         }
     }
 
-    // the dialog closes before the approval on the phone, so look until it is connected
+    // Connected can be the old connection, while its renewal waits for the approval
+    private func renewing(since last: Date) -> Bool {
+        let text = CheckPointTool.history()
+        guard !text.isEmpty else { return false }
+        switch CheckPointHistory.login(text, since: last).state {
+        case .waiting, .failed: return true
+        case .unknown: return abs(last.timeIntervalSinceNow) < 150   // just sent, not logged yet
+        case .succeeded, .cancelled: return false
+        }
+    }
+
+    private func follow(since: Date, told n: Int) {
+        attempt = since
+        told = n
+        attemptSeen = nil
+        missed = false
+    }
+
+    // every 2 s: says when Check Point waits for an approval, and how the login ended
+    private func followLogin() {
+        guard let since = attempt else { waiting = false; return }
+        // Check Point gives up after 70 s, up to four times in a row for a renewal
+        if abs(since.timeIntervalSinceNow) > 400 { attempt = nil; waiting = false; refreshStatus(); return }
+        guard let changed = CheckPointTool.historyChanged, changed != attemptSeen else { return }
+        attemptSeen = changed
+        let l = CheckPointHistory.login(CheckPointTool.history(), since: since)
+        waiting = l.state == .waiting
+        switch l.state {
+        case .unknown: break
+        case .waiting:
+            guard l.requests > told else { return }
+            // Check Point used the password of the last try, so there was no dialog to fill in
+            told = l.requests
+            log("checkpoint: waiting for the approval on the phone; Check Point used the last password, without a dialog")
+            notify("Check Point is logging in. Approve on your phone.")
+        case .succeeded:
+            attempt = nil
+            settled = .distantPast
+            log("checkpoint: " + (l.renewal ? "login renewed" : "connected"))
+            policy.wentThrough()
+            persist()
+            refreshStatus()
+        case .cancelled:
+            attempt = nil
+            pending = nil
+            refreshStatus()
+        case .failed:
+            attempt = nil
+            pending = nil
+            missed = true
+            settled = Date().addingTimeInterval(20)
+            loginFailed(l, late: CheckPointHistory.refusedLate(CheckPointTool.history(), since: since))
+            refreshStatus()
+        }
+    }
+
+    private func loginFailed(_ l: CheckPointHistory.Login, late: Bool) {
+        let what = l.renewal ? "the renewal" : "the login"
+        if l.denied, !(l.renewal && late) {   // refused late = not approved on the phone
+            log("checkpoint: \(what) was refused")
+            keep.giveUp()   // Check Point would send the same password again
+            // after a new connection its dialog comes back, and the app asks there
+            if l.renewal { sayDisconnected("Check Point did not accept the login.") }
+            return
+        }
+        log("checkpoint: \(what) failed, probably not approved on the phone in time")
+        if l.renewal {
+            policy.renewalMissed()
+            persist()
+            if keep.willTry, automatic, reconnects, hasPassword, !policy.paused, OfficeNetwork.place == .outside {
+                notify("The Check Point login was not approved in time, so the VPN disconnected. Connecting again: have your phone ready.")
+                return
+            }
+        }
+        sayDisconnected("The login was probably not approved on your phone in time.")
+    }
+
+    func disconnectedAlert(_ why: String) -> NSAlert {
+        let a = NSAlert()
+        a.messageText = "Check Point is disconnected"
+        a.informativeText = why + "\n\nHave your phone ready, then choose Connect."
+        if let icon = NSApp.applicationIconImage { a.icon = icon }
+        a.addButton(withTitle: "Connect")
+        a.addButton(withTitle: "Not Now")
+        return a
+    }
+
+    private func sayDisconnected(_ why: String) {
+        guard !asking else { return }
+        Popup.show(disconnectedAlert(why), floating: true, quiet: true) { answer in
+            // it may have connected meanwhile
+            if answer == .alertFirstButtonReturn, !(self.site?.connected ?? false) { self.connect { self.notify("Check Point could not connect: \($0)") } }
+            return true
+        }
+    }
+
+    // without Check Point's log: look until it is connected
     private func awaitLogin(until end: Date) {
         refreshStatus {
             if self.site?.connected ?? false { self.log("checkpoint: connected"); return }
@@ -193,6 +302,7 @@ final class CheckPointLogin {
         }
         keep.trying()
         log("checkpoint: \(s.name) went down; reconnecting")
+        missed = false
         start(s) { _ in }
     }
 
@@ -209,6 +319,7 @@ final class CheckPointLogin {
 
     private func start(_ s: CheckPointSite, _ failed: @escaping (String) -> Void) {
         pending = "connecting…"
+        follow(since: Date(), told: 0)
         leftAlone = .distantPast
         sawDialog = false
         let go = {
@@ -217,7 +328,10 @@ final class CheckPointLogin {
                 self.pending = nil
                 self.refreshStatus()
                 // once its dialog was open, Check Point itself tells the user what happened
-                if !ok, !out.isEmpty, !self.sawDialog {
+                // and once followLogin knows how it ended, the user was told
+                if !ok, !out.isEmpty, !self.sawDialog, self.attempt != nil, !self.waiting {
+                    self.attempt = nil
+                    self.missed = true
                     self.log("checkpoint: connect failed: \(out)")
                     failed(out)
                 }
@@ -239,6 +353,9 @@ final class CheckPointLogin {
         keep.userDisconnects()
         store.set(false, forKey: "checkPointWanted")
         askedUntil = .distantPast
+        attempt = nil
+        waiting = false
+        missed = false
         leftAlone = Date().addingTimeInterval(60)
         CheckPointTool.run(["disconnect"]) { _, out in
             self.refreshStatus {   // its state says more than the tool's exit code
@@ -258,7 +375,8 @@ final class CheckPointLogin {
     // every 2 s, from the main timer
     func tick(userPresent: Bool, networkUp: Bool) {
         guard chosen else { return }
-        keepConnected(userPresent, networkUp)   // does nothing without Check Point's log
+        followLogin()                           // both do nothing without Check Point's log
+        keepConnected(userPresent, networkUp)
         guard !working, !asking, AXIsProcessTrusted() else { return }
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: CheckPointLogin.bundleID).first else {
             handle(.none, nil, userPresent)
@@ -283,7 +401,10 @@ final class CheckPointLogin {
         if seen == .ready, Date() < leftAlone { policy.leaveAlone() }
         if seen == .none, pressed {   // the dialog is gone after our login: did it go through?
             pressed = false
-            awaitLogin(until: Date().addingTimeInterval(150))
+            if CheckPointTool.historyChanged == nil {
+                attempt = nil
+                awaitLogin(until: Date().addingTimeInterval(150))
+            }
         }
         if seen == .ready, Date() >= askedUntil {
             guard automatic else { return }
@@ -333,6 +454,7 @@ final class CheckPointLogin {
         case .fill:
             guard let d = dialog else { return }
             persist()   // before the try, so a crash in between still counts
+            follow(since: policy.lastTry ?? Date(), told: 1)   // told by the notification below
             log("checkpoint: login dialog detected, filling in the password")
             notify("Check Point login detected. Filling in the password; approve on your phone.")
             working = true
@@ -342,6 +464,7 @@ final class CheckPointLogin {
                     self.working = false
                     if let p = problem {
                         self.policy.notSent()
+                        self.attempt = nil
                         self.persist()
                         self.log("checkpoint: not filled in: \(p)")
                         self.notify("Could not fill in the Check Point password: \(p)")

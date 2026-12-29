@@ -126,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     private func buildMenu() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        setIcon(connected: false, busy: false)
+        setIcon(connected: false)
 
         let menu = NSMenu()
         statusLine.isEnabled = false
@@ -438,7 +438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         if checkPoint.inUse {
             let site = checkPoint.site
             all.append(.init(app: "Check Point", connectedTo: site?.connected ?? false ? site?.name : nil,
-                             doing: checkPoint.pending ?? (site?.changing ?? false ? checkPoint.summary : nil)))
+                             doing: checkPoint.pending != nil || site?.changing ?? false ? checkPoint.summary : nil))
         }
         return all
     }
@@ -942,7 +942,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private var reconnectWait: String?                // why a due reconnect waits (logged once)
     private var autoAttempt = false                   // the connect under way was started by auto-reconnect
     private var wasConnected = false
-    private var iconShown: (connected: Bool, busy: Bool)?   // set again only when it changes
+    private var iconShown: Bool?   // set again only when it changes
     private var connectedAtSleep = false
     private var userDisconnectAt = Date.distantPast
 
@@ -1626,16 +1626,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             : "Watching for VPN logins"
         statusLine.toolTip = last.isEmpty ? nil : last
         let vpns = self.vpns
-        setIcon(connected: MenuBarIcon.connected(vpns), busy: busy || connectingTo != nil)
+        setIcon(connected: MenuBarIcon.connected(vpns))
         let news = !trusted || !running || busy || failed || (usesFortiClient && !hasEmail)
         let tip = MenuBarIcon.toolTip(vpns, note: news ? statusLine.title : nil)
         if statusItem.button?.toolTip != tip { statusItem.button?.toolTip = tip }   // setting it closes an open one
     }
 
-    private func setIcon(connected: Bool, busy: Bool) {
-        guard iconShown == nil || iconShown! != (connected, busy) else { return }
-        iconShown = (connected, busy)
-        if let img = MenuBarIcon.image(connected: connected, busy: busy) {
+    private func setIcon(connected: Bool) {
+        guard iconShown != connected else { return }
+        iconShown = connected
+        if let img = MenuBarIcon.image(connected: connected) {
             statusItem.button?.image = img
         } else {
             statusItem.button?.title = "VPN"
@@ -1681,6 +1681,9 @@ extension AppDelegate {
             a.layout()
             if let v = a.window.contentView { v.wantsLayer = true; v.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor; save(v, "alert-" + name) }
         }
+        let a = checkPoint.disconnectedAlert("The login was probably not approved on your phone in time.")
+        a.layout()
+        if let v = a.window.contentView { v.wantsLayer = true; v.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor; save(v, "alert-disconnected") }
     }
 }
 #endif

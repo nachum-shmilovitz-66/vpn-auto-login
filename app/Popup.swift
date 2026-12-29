@@ -21,10 +21,13 @@ final class Popup: NSObject {
         show(a, floating: false, place: { _ in }, answered: answered)
     }
 
-    static func show(_ a: NSAlert, floating: Bool, place: (NSWindow) -> Void,
+    // `quiet`: in front, but it does not take the keyboard, for news that comes by itself;
+    // the user may be typing, and Return would press the first button.
+    static func show(_ a: NSAlert, floating: Bool, quiet: Bool = false, place: (NSWindow) -> Void = { _ in },
                      answered: @escaping (NSApplication.ModalResponse) -> Bool) {
         // the same question twice is one question
         if let same = open.first(where: { $0.alert.messageText == a.messageText }) {
+            if quiet { same.alert.window.orderFrontRegardless(); return }
             NSApp.activate(ignoringOtherApps: true)
             same.alert.window.makeKeyAndOrderFront(nil)
             return
@@ -44,6 +47,7 @@ final class Popup: NSObject {
         w.level = floating ? .floating : .normal
         w.center()
         place(w)
+        if quiet { w.orderFrontRegardless(); return }
         NSApp.activate(ignoringOtherApps: true)
         w.makeKeyAndOrderFront(nil)
         if let first = w.initialFirstResponder { w.makeFirstResponder(first) }

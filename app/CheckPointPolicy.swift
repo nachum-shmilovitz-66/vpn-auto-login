@@ -92,6 +92,10 @@ struct CheckPointPolicy {
     // the same dialog is still not tried twice
     mutating func notSent() { lastTry = nil }
 
+    // a renewal nobody approved: the password was not refused, so the one reconnect
+    // that follows may use it again. Only for a renewal, or it could go on forever
+    mutating func renewalMissed() { lastTry = nil }
+
     // the login went through, so a dialog soon after it is a new login
     mutating func wentThrough() { lastTry = nil; cancels = [] }
 
@@ -132,6 +136,10 @@ struct CheckPointKeep {
     mutating func userDisconnects() { wanted = false; due = nil }
     mutating func down(now: Date) { if wanted, !tried, due == nil { due = now.addingTimeInterval(CheckPointKeep.wait) } }
 
+    var willTry: Bool { wanted && !tried }
+    // the password was refused: no try without the user
+    mutating func giveUp() { tried = true; due = nil }
+
     func isDue(now: Date) -> Bool { due.map { now >= $0 } ?? false }
     mutating func trying() { tried = true; due = nil }
 }
@@ -142,6 +150,36 @@ enum CheckPointHistory {
     static func cancelled(_ text: String, since: Date) -> Bool {
         let new = lines(text, since: since)
         return new.contains { $0.contains("User cancelled the connection") } && !new.contains { $0.contains("Access denied") }
+    }
+
+    // How the login that began at `since` is going. A renewal, about every 12 hours, keeps
+    // the old connection up until it fails, so "connected" says nothing about it.
+    struct Login: Equatable {
+        enum State { case unknown, waiting, succeeded, failed, cancelled }
+        var state = State.unknown
+        var requests = 0      // how often Check Point asked for an approval on the phone
+        var renewal = false
+        var denied = false    // "wrong user name or password"
+    }
+
+    static func login(_ text: String, since: Date) -> Login {
+        var l = Login(), asked: TimeInterval?
+        for line in lines(text, since: since) {
+            func has(_ s: String) -> Bool { line.contains(s) }
+            if has("Starting re-authentication") || has("Starting new connection") {
+                // a new connection logs this twice within a second
+                let t = time(line, since: since) ?? 0
+                if l.state != .waiting || asked.map({ t - $0 > 5 }) ?? true { l.requests += 1 }
+                asked = t
+                l.state = .waiting
+                l.renewal = has("Starting re-authentication")
+                l.denied = false
+            } else if has("Access denied") { l.denied = true
+            } else if has("Reauthentication succeeded") || has("Connection was successfully established") { l.state = .succeeded
+            } else if has("Failed to reauthenticate. Disconnecting") || has("Failed to connect") { l.state = .failed
+            } else if has("User cancelled the connection") { l.state = .cancelled }
+        }
+        return l
     }
 
     // Check Point says "wrong user name or password" too when nobody approved on the phone.
