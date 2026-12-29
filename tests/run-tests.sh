@@ -319,6 +319,10 @@ same("a changed setting waits for the login", String(restart.now(loginRunning: t
 same("and restarts after it", String(restart.now(loginRunning: false)), "true")
 restart.started()
 same("once", String(restart.now(loginRunning: false)), "false")
+for (what, running, failed, option, shown) in [("while all is well", true, false, false, "false"), ("when code filling stopped", false, false, false, "true"),
+                                               ("after a failed login", true, true, false, "true"), ("with Option held", true, false, true, "true")] {
+    same("Restart Code Filling \(what)", String(ScriptRestart.offered(running: running, loginFailed: failed, optionHeld: option)), shown)
+}
 same("trac info: nothing usable", CheckPointSite.main(CheckPointSite.parse("Service is not running"))?.name, nil)
 SWIFT
     if swiftc -swift-version 5 -o "$T/cp/run" "$T/cp/"*.swift 2>"$T/cp/err"; then

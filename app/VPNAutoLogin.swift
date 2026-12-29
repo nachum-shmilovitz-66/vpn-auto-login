@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private var statusItem: NSStatusItem!
     private let statusLine = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
     private var accessibilityItem: NSMenuItem!
+    private var restartItem: NSMenuItem!
+    private var codeFilling = (running: true, loginFailed: false)   // as refresh() last saw it
     private var reportItem: NSMenuItem!
     private var updateItem: NSMenuItem!
     private var watcher: Process?
@@ -140,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         checkPointEnd = NSMenuItem.separator()
         menu.addItem(checkPointEnd)
         menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
-        menu.addItem(withTitle: "Restart Code Filling", action: #selector(restartWatcher), keyEquivalent: "r")
+        restartItem = menu.addItem(withTitle: "Restart Code Filling", action: #selector(restartWatcher), keyEquivalent: "")
         // only shown while the Accessibility grant is missing
         accessibilityItem = menu.addItem(withTitle: "Grant Accessibility Permission…",
                                          action: #selector(openAccessibility), keyEquivalent: "")
@@ -488,6 +490,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        restartItem.isHidden = !ScriptRestart.offered(running: codeFilling.running, loginFailed: codeFilling.loginFailed,
+                                                      optionHeld: NSEvent.modifierFlags.contains(.option))
         showCheckPoint()   // the state from before; the current one follows while the menu is open
         if checkPoint.inUse { checkPoint.refreshStatus { [weak self] in self?.showCheckPoint() } }
         vpnItems.forEach { menu.removeItem($0) }
@@ -1617,6 +1621,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         // a failed attempt stays the last log line until the next dialog appears
         let failed = fortiChosen && ["no AuthCode mail within", "failed to fill dialog", "code rejected",
                       "tunnel not up", "gave up: dialog closed", "cannot inspect windows"].contains { last.contains($0) }
+        codeFilling = (running, failed)
         // short on purpose: the status sets the menu's width; the full line is in the tooltips
         statusLine.title = !trusted ? "Needs Accessibility permission"
             : usesFortiClient && !hasEmail ? "FortiClient: set your email in Settings"

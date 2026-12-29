@@ -224,7 +224,7 @@ esac
 kv accessibility "$AX"
 kv ui_automation_probe "$UI"
 kv token_dialog_open_now "$([[ "$PROBE" == found:* ]] && echo "yes (${PROBE#found:})" || echo no)"
-[[ "$AX" == missing ]] && finding "Accessibility permission is missing. System Settings > Privacy & Security > Accessibility: enable VPN Auto Login (remove and re-add it if it is already listed), then Restart Code Filling."
+[[ "$AX" == missing ]] && finding "Accessibility permission is missing. System Settings > Privacy & Security > Accessibility: enable VPN Auto Login (remove and re-add it if it is already listed), then Restart Code Filling (hold Option while you open the app's menu to see it)."
 [[ "$UI" == denied && "$AX" != missing ]] && finding "Window inspection was refused (Automation of System Events). System Settings > Privacy & Security > Automation: allow VPN Auto Login to control System Events."
 [[ "$UI" == timeout ]] && finding "Inspecting the FortiClient windows timed out; a pending permission prompt may be waiting for an answer."
 {

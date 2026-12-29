@@ -165,7 +165,7 @@ only copy on the Mac is the one `make-pkg.sh`'s installer puts in /Applications;
 test a build without installing it, quit the installed app and open the build. The icon is filled while at least one VPN is connected and an outline when none is. Point at it to see which VPN is connected. Its menu
 shows a short status (hover it for the last log line), FortiClient's connections
 (`Connect to <name>` for each, or `Disconnect <name>` while connected), the same for
-Check Point, and offers Settings…, Restart Code Filling (starts again the part that fills in the FortiClient code), Report a Problem…, Check for Updates…, About (version and GitHub link), Quit.
+Check Point, and offers Settings…, Report a Problem…, Check for Updates…, About (version and GitHub link), Quit. **Restart Code Filling** (starts again the part that fills in the FortiClient code) shows only when that part stopped, after a failed FortiClient login, or when you hold Option while you open the menu.
 
 **Reconnect when the VPN drops** in Settings (off by default, saved as `AUTO_RECONNECT="1"` in the config file)
 connects the last connection again when it drops, including after the Mac slept,
@@ -292,6 +292,7 @@ https://github.com/nachum-shmilovitz-66/vpn-auto-login/releases.
 | 1.1.7   | 2026-12-29 | Check Point: the app follows each login to its end. It asks you to approve on your phone each time Check Point needs it, also when no login window opens, and a message with Connect says when the login failed and the VPN is disconnected. The menu shows "approve on your phone" and "last login failed". A renewal that still waits for your approval is no longer logged as connected, and a refused password is not sent again by itself. The menu bar icon has no color any more, like the other icons there: filled while a VPN is connected, an outline when none is. |
 | 1.1.8   | 2026-12-29 | New menu bar icon: a shield with a bolt, filled while a VPN is connected, an outline when none is. |
 | 1.1.9   | 2026-12-29 | The menu bar icon is a little narrower and has the same size as FortiClient's. |
+| 1.1.10  | 2026-12-29 | Shorter menu: Restart Code Filling shows only when it is needed, or when you hold Option while you open the menu. |
 
 To cut a new release: bump the patch number in `VERSION`, then
 

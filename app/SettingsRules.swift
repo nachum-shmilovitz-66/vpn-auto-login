@@ -54,4 +54,7 @@ struct ScriptRestart {
     mutating func settingChanged() { due = true }
     mutating func started() { due = false }
     func now(loginRunning: Bool) -> Bool { due && !loginRunning }
+
+    // the menu's Restart Code Filling: a repair, so out of sight while all is well
+    static func offered(running: Bool, loginFailed: Bool, optionHeld: Bool) -> Bool { !running || loginFailed || optionHeld }
 }
