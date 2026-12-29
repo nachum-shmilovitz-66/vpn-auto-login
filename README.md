@@ -291,6 +291,7 @@ https://github.com/nachum-shmilovitz-66/vpn-auto-login/releases.
 | 1.1.6   | 2026-12-28 | Check Point: a login refused only after 20 seconds or more no longer counts as a wrong password, because the approval on the phone was probably missed. The app then offers Try Saved Password, and Connect in the menu tries again too. The menu bar icon is new and bigger, a cloud with a key: green while a VPN is connected, without color when none is. Its tooltip says in short which VPN is connected. |
 | 1.1.7   | 2026-12-29 | Check Point: the app follows each login to its end. It asks you to approve on your phone each time Check Point needs it, also when no login window opens, and a message with Connect says when the login failed and the VPN is disconnected. The menu shows "approve on your phone" and "last login failed". A renewal that still waits for your approval is no longer logged as connected, and a refused password is not sent again by itself. The menu bar icon has no color any more, like the other icons there: filled while a VPN is connected, an outline when none is. |
 | 1.1.8   | 2026-12-29 | New menu bar icon: a shield with a bolt, filled while a VPN is connected, an outline when none is. |
+| 1.1.9   | 2026-12-29 | The menu bar icon is a little narrower and has the same size as FortiClient's. |
 
 To cut a new release: bump the patch number in `VERSION`, then
 

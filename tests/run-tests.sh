@@ -364,9 +364,11 @@ func drawn(_ im: NSImage?) -> Double {
     return n / 1600
 }
 let idle = MenuBarIcon.image(connected: false), connected = MenuBarIcon.image(connected: true)
-let size = idle?.size ?? .zero
-check("easy to see, and fits the menu bar", size.width >= 15 && size.height >= 17 && size.height <= 22)
-check("the icon does not change its size", connected?.size == size)
+for (what, icon) in [("not connected", idle), ("connected", connected)] {
+    let box = icon.flatMap { MenuBarIcon.shape(of: $0) } ?? .zero
+    check("as big as FortiClient's icon, \(what)", icon?.size == NSSize(width: 17, height: 17) && abs(box.width - 14) <= 0.5 && abs(box.height - 17) <= 0.5 && abs(box.midX - 8.5) <= 0.5)
+}
+check("a picture with nothing drawn has no shape", MenuBarIcon.shape(of: NSImage(size: NSSize(width: 4, height: 4), flipped: false) { _ in true }) == nil)
 check("never a color of its own: macOS picks black or white", idle?.isTemplate == true && connected?.isTemplate == true)
 check("connected is clearly fuller than not connected", drawn(idle) > 0.05 && drawn(connected) > drawn(idle) * 1.5)
 check("the state is not shown by the picture alone", idle?.accessibilityDescription != connected?.accessibilityDescription)
