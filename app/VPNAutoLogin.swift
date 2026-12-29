@@ -109,6 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
                 OfficeNetwork.check { self.appLog("checkpoint: new network, " + ["office": "this is the office", "outside": "not the office"][$0.rawValue, default: "not clear whether it is the office"]) }
             }
         }
+        OfficeNetwork.checked = { [weak self] in
+            if let s = self?.settings, s.window.isVisible { s.read(fields: false) }
+        }
         pathMonitor.start(queue: .global(qos: .utility))
         // FortiClient disconnects when the Mac sleeps; that counts as a drop
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification,
@@ -1565,7 +1568,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             email: conf["GMAIL_ACCOUNT"] ?? "", prefix: conf["VPN_IP_PREFIX"] ?? "",
             forti: fortiChosen, checkPoint: checkPoint.chosen,
             fortiReconnect: autoReconnect, checkPointLogin: checkPoint.automatic,
-            checkPointReconnect: checkPoint.reconnects, office: OfficeNetwork.place == .office,
+            checkPointReconnect: checkPoint.reconnects, office: OfficeNetwork.shown(),
             openAtLogin: openAtLogin, updates: updateCheckOn)
     }
 
@@ -1587,6 +1590,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         case .checkPointLogin(let on): checkPoint.automatic = on
         case .checkPointReconnect(let on): checkPoint.reconnects = on
         case .office(let on): setOffice(on)
+        case .forgetOffice:
+            OfficeNetwork.forget()
+            appLog("checkpoint: the user's answer for this network is forgotten")
         case .openAtLogin(let on): changeOpenAtLogin(on)
         case .updates(let on): save("UPDATE_CHECK", on ? "" : "0")   // on unless turned off
         }
@@ -1679,6 +1685,9 @@ extension AppDelegate {
             }
         }
         draw(true, "-dark"); draw(false, "-light")
+        sample.office = .text("This is the office.", mine: false); draw(true, "-office")
+        sample.office = .text("You said that this is not the office.", mine: true); draw(false, "-answer")
+        sample.office = OfficeNetwork.shown(company: true, network: true, mine: false, place: .unsure); draw(true, "-unsure")
         sample.forti = false
         draw(true, "-no-forticlient")
         for (name, why) in [("offer", CheckPointLogin.Reason.offer), ("refused", .refused), ("paused", .paused), ("place", .menu)] {

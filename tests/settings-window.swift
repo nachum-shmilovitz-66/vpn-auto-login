@@ -18,6 +18,8 @@ enum SettingsTest {
             case .forti(let on): values.forti = on
             case .checkPoint(let on): values.checkPoint = on
             case .updates(let on): values.updates = on
+            case .office(let on): values.office = .checkbox(on)
+            case .forgetOffice: values.office = .text("Checking…", mine: false)
             case .openAtLogin: break   // as when macOS refuses it
             default: break
             }
@@ -71,6 +73,21 @@ enum SettingsTest {
         s.log.performClick(nil)
         s.forti.performClick(nil)
         check("FortiClient on again", changes.last == .forti(true) && s.email.isEnabled && s.choiceError.stringValue.isEmpty)
+
+        s = window()
+        let row = { (v: NSView) in s.tabs.isHidden(v) }
+        check("a Mac without a company: the office checkbox", !row(s.office) && row(s.officeText) && row(s.forgetOffice))
+        s.office.performClick(nil)
+        check("the office checkbox takes effect at once", changes == [.office(true)] && s.office.state == .on)
+        values.office = .text("This is the office.", mine: false)
+        s.read(fields: false)
+        check("a company Mac: text instead of the checkbox", row(s.office) && !row(s.officeText) && row(s.forgetOffice) && s.officeText.stringValue == "This is the office.")
+        values.office = .text("You said that this is the office.", mine: true)
+        s.read(fields: false)
+        check("the user's own answer has Forget Answer", !row(s.forgetOffice))
+        s.forgetOffice.performClick(nil)
+        check("Forget Answer takes effect at once", changes.last == .forgetOffice && row(s.forgetOffice) && s.officeText.stringValue == "Checking…")
+        values.office = .checkbox(false)
 
         var tops: Set<CGFloat> = [], heights: Set<CGFloat> = []
         for t in s.tabs.names { s.tabs.select(t); tops.insert(s.window.frame.maxY); heights.insert(s.window.frame.height) }

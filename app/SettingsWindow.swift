@@ -28,6 +28,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     let checkPointLogin = NSButton(checkboxWithTitle: "Log in automatically", target: nil, action: nil)
     let checkPointReconnect = NSButton(checkboxWithTitle: "Reconnect when the VPN drops", target: nil, action: nil)
     let office = NSButton(checkboxWithTitle: "This network is the office", target: nil, action: nil)
+    let officeText = NSTextField(wrappingLabelWithString: "")   // instead of the checkbox on a company Mac
+    let forgetOffice = NSButton(title: "Forget Answer", target: nil, action: nil)
     let openAtLogin = NSButton(checkboxWithTitle: "Open at login", target: nil, action: nil)
     let updates = NSButton(checkboxWithTitle: "Check for updates once a day", target: nil, action: nil)
     let password = NSButton(title: "Password…", target: nil, action: nil)
@@ -48,7 +50,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
                             (fortiReconnect, #selector(boxChanged(_:))), (checkPointLogin, #selector(boxChanged(_:))),
                             (checkPointReconnect, #selector(boxChanged(_:))), (office, #selector(boxChanged(_:))),
                             (openAtLogin, #selector(boxChanged(_:))), (updates, #selector(boxChanged(_:))),
-                            (password, #selector(passwordPressed)), (log, #selector(logPressed))] {
+                            (forgetOffice, #selector(forgetPressed)), (password, #selector(passwordPressed)), (log, #selector(logPressed))] {
             b.target = self
             b.action = action
         }
@@ -63,7 +65,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         }
         fortiReconnect.toolTip = "Not after you disconnect, and only while you are logged in with the screen unlocked."
         checkPointReconnect.toolTip = "Once per drop, because you approve each login on your phone. Not after you disconnect, and not at the office."
-        office.toolTip = "Ticked by itself at the office. Your own choice for a network is remembered."
+        office.toolTip = "Your choice is remembered for this network."
+        forgetOffice.toolTip = "The app finds out by itself again, or asks you when the network does not tell."
+        officeText.isSelectable = false   // not a stop for the Tab key
+        officeText.preferredMaxLayoutWidth = Self.fieldWidth
+        officeText.widthAnchor.constraint(equalToConstant: Self.fieldWidth).isActive = true
         openAtLogin.toolTip = "Starts VPN Auto Login when you log in, so it works after a restart."
 
         var general: [[NSView]] = []
@@ -86,8 +92,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
                 [label("Login:"), checkPointLogin], [none, password],
                 [none, Self.note("Fills in the saved password when Check Point's login dialog opens; you approve on your phone.", .secondaryLabelColor)],
                 [label("Connection:"), checkPointReconnect],
-                [label("Network:"), office],
-                [none, Self.note("Nothing is filled in at the office, which a company Mac recognizes by itself.", .secondaryLabelColor)]])
+                [label("Network:"), office], [label("Network:"), officeText], [none, forgetOffice],
+                [none, Self.note("At the office, the password is not filled in.", .secondaryLabelColor)]])
         }
         window.isReleasedWhenClosed = false
         window.contentViewController = tabs
@@ -121,11 +127,22 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         say("", in: choiceError)
         for (b, on) in [(forti, shown.forti), (checkPoint, shown.checkPoint), (fortiReconnect, shown.fortiReconnect),
                         (checkPointLogin, shown.checkPointLogin), (checkPointReconnect, shown.checkPointReconnect),
-                        (office, shown.office), (openAtLogin, shown.openAtLogin), (updates, shown.updates)] {
+                        (openAtLogin, shown.openAtLogin), (updates, shown.updates)] {
             b.state = on ? .on : .off
         }
+        var ticked = false, text: String?, mine = false
+        switch shown.office {
+        case .checkbox(let on): ticked = on
+        case .text(let t, let m): text = t; mine = m
+        }
+        office.state = ticked ? .on : .off
+        officeText.stringValue = text ?? ""
+        officeText.textColor = shown.checkPoint ? .labelColor : .disabledControlTextColor
+        tabs.hide(office, text != nil)
+        tabs.hide(officeText, text == nil)
+        tabs.hide(forgetOffice, !mine)
         for c in [email, prefix, fortiReconnect] as [NSControl] { c.isEnabled = shown.forti }
-        for c in [checkPointLogin, checkPointReconnect, office, password] { c.isEnabled = shown.checkPoint }
+        for c in [checkPointLogin, checkPointReconnect, office, forgetOffice, password] { c.isEnabled = shown.checkPoint }
         tabs.hide(fortiOff, shown.forti)
         tabs.hide(checkPointOff, shown.checkPoint)
         tabs.fit()
@@ -166,6 +183,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         }
     }
 
+    @objc private func forgetPressed() { apply(.forgetOffice) }
     @objc private func passwordPressed() { host.password() }
     @objc private func logPressed() { host.openLog() }
 
@@ -274,6 +292,8 @@ final class SettingsTabs: NSTabViewController {
     func hide(_ v: NSView, _ hidden: Bool) {
         for g in grids { if let r = g.cell(for: v)?.row, r.isHidden != hidden { r.isHidden = hidden } }
     }
+
+    func isHidden(_ v: NSView) -> Bool { grids.contains { $0.cell(for: v)?.row?.isHidden ?? false } }
 
     override func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
         super.tabView(tabView, didSelect: item)

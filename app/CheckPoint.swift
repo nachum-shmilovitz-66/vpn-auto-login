@@ -520,7 +520,7 @@ final class CheckPointLogin {
         let a = NSAlert()
         a.messageText = "Are you at the office?"
         a.informativeText = "This network does not tell. At the office the Check Point password is not filled in. " +
-            "The answer is remembered for this network."
+            "The answer is remembered for this network, and Settings can change it."
         a.addButton(withTitle: "Not at the Office")
         a.addButton(withTitle: "At the Office")
         return a

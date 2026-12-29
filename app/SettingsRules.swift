@@ -5,14 +5,19 @@ import Foundation
 struct SettingsValues: Equatable {
     var email = "", prefix = ""
     var forti = true, checkPoint = true
-    var fortiReconnect = false, checkPointLogin = true, checkPointReconnect = true, office = false
+    var fortiReconnect = false, checkPointLogin = true, checkPointReconnect = true
+    var office = OfficeShown.checkbox(false)
     var openAtLogin = true, updates = true
 }
+
+// "Is this network the office?" in Settings: a company Mac finds out by itself and says so;
+// `mine`: it is the user's own answer, which can be forgotten. Other Macs have a checkbox.
+enum OfficeShown: Equatable { case checkbox(Bool), text(String, mine: Bool) }
 
 enum SettingsChange: Equatable {
     case email(String), prefix(String)
     case forti(Bool), checkPoint(Bool)
-    case fortiReconnect(Bool), checkPointLogin(Bool), checkPointReconnect(Bool), office(Bool)
+    case fortiReconnect(Bool), checkPointLogin(Bool), checkPointReconnect(Bool), office(Bool), forgetOffice
     case openAtLogin(Bool), updates(Bool)
 }
 

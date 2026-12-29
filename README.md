@@ -89,9 +89,9 @@ and disconnects Check Point. All of this shows only when Check Point is installe
 - **Not at the office:** on a Mac that belongs to a company domain, the app notices by itself that
   it is at the office, because the network's DNS servers know the company's login servers
   there. Check Point is then left alone. If a network does not answer, the app asks once
-  and remembers the answer for that network. **This network is the office** in Settings
-  shows the result and changes it; on other Macs, tick it once at the office. Connect in
-  the menu logs in anywhere.
+  and remembers the answer for that network. Settings shows what it found, or your answer with
+  **Forget Answer**. Other Macs have the checkbox **This network is the office**: tick it once
+  at the office. Connect in the menu logs in anywhere.
 - **Log in automatically** in Settings turns all of this off; Connect in the menu still
   fills in the password.
 - If you start typing a password yourself, that dialog is left alone. Nothing is filled
@@ -293,6 +293,7 @@ https://github.com/nachum-shmilovitz-66/vpn-auto-login/releases.
 | 1.1.8   | 2026-12-29 | New menu bar icon: a shield with a bolt, filled while a VPN is connected, an outline when none is. |
 | 1.1.9   | 2026-12-29 | The menu bar icon is a little narrower and has the same size as FortiClient's. |
 | 1.1.10  | 2026-12-29 | Shorter menu: Restart Code Filling shows only when it is needed, or when you hold Option while you open the menu. |
+| 1.1.11  | 2026-12-29 | Settings on a company Mac says in words whether this network is the office, instead of a checkbox. Your own answer for a network can be forgotten there. |
 
 To cut a new release: bump the patch number in `VERSION`, then
 

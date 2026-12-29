@@ -221,6 +221,13 @@ place("the user said not the office", OfficeNetwork.decide(["router:a"], off: []
 place("a choice for another network", OfficeNetwork.decide(["router:a"], off: ["router:b"], on: [], company: true, answers: [.no]), .outside)
 place("a Mac without a company domain never asks", OfficeNetwork.decide(["router:a"], off: [], on: [], company: false, answers: [.silent]), .outside)
 func srv(_ host: String) -> [UInt8] { [0, 0, 0, 100, 1, 133] + host.split(separator: ".").flatMap { [UInt8($0.utf8.count)] + Array($0.utf8) } + [0] }
+for (what, company, network, mine, where_, shows) in [
+    ("found by itself", true, true, false, Place.office, OfficeShown.text("This is the office.", mine: false)), ("at home", true, true, false, .outside, .text("This is not the office.", mine: false)),
+    ("the user's own answer can be forgotten", true, true, true, .office, .text("You said that this is the office.", mine: true)), ("not known yet", true, true, false, nil, .text("Checking…", mine: false)),
+    ("no network", true, false, false, .outside, .text("No Wi-Fi or cable network to recognize.", mine: false)),
+    ("other Macs keep the checkbox", false, true, true, .office, .checkbox(true)), ("other Macs, not ticked", false, true, false, nil, .checkbox(false))] as [(String, Bool, Bool, Bool, Place?, OfficeShown)] {
+    same("office in Settings: \(what)", "\(OfficeNetwork.shown(company: company, network: network, mine: mine, place: where_))", "\(shows)")
+}
 same("office: a company server", "\(OfficeNetwork.isCompanyServer(srv("DC01.corp.example.com"), domain: "corp.example.com"))", "true")
 same("office: a provider's catch-all server", "\(OfficeNetwork.isCompanyServer(srv("search.provider.net"), domain: "corp.example.com"))", "false")
 same("office: a cut-off record", "\(OfficeNetwork.isCompanyServer([0, 0, 0, 1, 1, 133, 40, 65], domain: "corp.example.com"))", "false")

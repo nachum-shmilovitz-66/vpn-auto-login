@@ -28,6 +28,18 @@ enum OfficeNetwork {
         return answers.contains(.no) ? .outside : .unsure
     }
 
+    // what Settings shows for the network in use; `place` nil = not known yet
+    static func shown(company: Bool, network: Bool, mine: Bool, place: Place?) -> OfficeShown {
+        guard company else { return .checkbox(place == .office) }
+        guard network else { return .text("No Wi-Fi or cable network to recognize.", mine: false) }
+        switch place {
+        case .office?: return .text(mine ? "You said that this is the office." : "This is the office.", mine: mine)
+        case .outside?: return .text(mine ? "You said that this is not the office." : "This is not the office.", mine: mine)
+        case .unsure?: return .text("This network does not tell. The app asks you at the next Check Point login.", mine: false)
+        case nil: return .text("Checking…", mine: false)
+        }
+    }
+
     // A company domain covers every floor and access point. A bare "home" or "lan" is
     // what many home routers hand out, so it identifies nothing; then the router does.
     static func id(interface: String, domain: String?, routerMAC: String?) -> String? {
@@ -132,6 +144,17 @@ enum OfficeNetwork {
         return l.place
     }
 
+    // called after each check, so that an open Settings window shows the result
+    static var checked: (() -> Void)?
+
+    // for Settings; finds out first when nothing is known about this network yet
+    static func shown() -> OfficeShown {
+        let ids = current().ids, place = self.place
+        if place == nil { check() }
+        return shown(company: companyDomain != nil, network: !ids.isEmpty,
+                     mine: (saved(offKey) + saved(onKey)).contains(where: ids.contains), place: place)
+    }
+
     static func check(_ done: ((Place) -> Void)? = nil) {
         guard !asking else { return }
         asking = true
@@ -155,6 +178,7 @@ enum OfficeNetwork {
                 if place != .unsure { silentSince = nil } else if silentSince == nil || last?.ids != ids { silentSince = Date() }
                 last = (ids, place, Date())
                 done?(place)
+                checked?()
             }
         }
     }
@@ -169,6 +193,13 @@ enum OfficeNetwork {
         }
         last = (ids, office ? .office : .outside, Date())
         return true
+    }
+
+    // The user's word for this network no longer counts: the app finds out, or asks, again
+    static func forget() {
+        let ids = current().ids
+        for key in [offKey, onKey] { UserDefaults.standard.set(saved(key).filter { !ids.contains($0) }, forKey: key) }
+        last = nil
     }
 
     private static func saved(_ key: String) -> [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
