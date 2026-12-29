@@ -365,7 +365,7 @@ func drawn(_ im: NSImage?) -> Double {
 }
 let idle = MenuBarIcon.image(connected: false), connected = MenuBarIcon.image(connected: true)
 let size = idle?.size ?? .zero
-check("bigger than the old icon, and fits the menu bar", size.width >= 22 && size.height >= 17 && size.height <= 22)
+check("easy to see, and fits the menu bar", size.width >= 15 && size.height >= 17 && size.height <= 22)
 check("the icon does not change its size", connected?.size == size)
 check("never a color of its own: macOS picks black or white", idle?.isTemplate == true && connected?.isTemplate == true)
 check("connected is clearly fuller than not connected", drawn(idle) > 0.05 && drawn(connected) > drawn(idle) * 1.5)

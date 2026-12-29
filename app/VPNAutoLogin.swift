@@ -1,5 +1,5 @@
 // Menu bar wrapper for vpn-auto-login.sh.
-// Shows a cloud with a key in the menu bar, runs the watcher as a child process, and
+// Shows a shield with a bolt in the menu bar, runs the watcher as a child process, and
 // offers: a short status (full last log line in its tooltip), FortiClient's VPN
 // connections (Connect to <name> / Disconnect <name>), Restart Code Filling, Settings,
 // Report a Problem (zip for support, built by lib/collect-report.sh), Check for

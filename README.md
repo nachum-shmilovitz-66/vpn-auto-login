@@ -1,6 +1,6 @@
 # VPN Auto Login (macOS)
 
-Logs in to FortiClient and Check Point VPN for you, from a cloud icon in the menu
+Logs in to FortiClient and Check Point VPN for you, from a shield icon in the menu
 bar. (Until 1.0.6 it was called Forti Auto Login.)
 
 **Check Point Endpoint Security:** fills the password you saved into the login dialog
@@ -157,7 +157,7 @@ the right profile if needed.
 ```
 
 Compiles `app/VPNAutoLogin.swift` (needs Xcode command line tools) into
-`app/build/Release.noindex/VPN Auto Login.app`: a cloud with a key in the menu bar that runs the
+`app/build/Release.noindex/VPN Auto Login.app`: a shield with a bolt in the menu bar that runs the
 watcher as a child process. The script and `lib/` are copied inside the bundle, so
 the app is self-contained; rerun `make-app.sh` after editing the scripts. The build
 stays inside the project (the `.noindex` folder keeps it out of Spotlight), so the
@@ -290,6 +290,7 @@ https://github.com/nachum-shmilovitz-66/vpn-auto-login/releases.
 | 1.1.5   | 2026-12-24 | The two VPNs no longer hold each other up: a question about one leaves the menu and the other VPN working, and a Check Point connection is not mistaken for FortiClient's. FortiClient: the last connection is first in the menu, Cancel Connecting, the menu follows FortiClient at once when a login is cancelled or fails, and the token dialog of the next try is filled in. Check Point: reconnects when the VPN drops (one try, not after you disconnect, not at the office), a cancelled login no longer counts as a failed one, and Connect replaces Resume Automatic Login. Settings chooses which VPN apps to look after. Settings has tabs and no Save button, with Open Log in General. Restart Watcher is now called Restart Code Filling. **Update from any older version:** they started a small program about every 2 seconds, which left connections open in macOS's WindowServer, and after days or weeks of running that could log you out of the Mac. The app now looks for the token dialog itself. |
 | 1.1.6   | 2026-12-28 | Check Point: a login refused only after 20 seconds or more no longer counts as a wrong password, because the approval on the phone was probably missed. The app then offers Try Saved Password, and Connect in the menu tries again too. The menu bar icon is new and bigger, a cloud with a key: green while a VPN is connected, without color when none is. Its tooltip says in short which VPN is connected. |
 | 1.1.7   | 2026-12-29 | Check Point: the app follows each login to its end. It asks you to approve on your phone each time Check Point needs it, also when no login window opens, and a message with Connect says when the login failed and the VPN is disconnected. The menu shows "approve on your phone" and "last login failed". A renewal that still waits for your approval is no longer logged as connected, and a refused password is not sent again by itself. The menu bar icon has no color any more, like the other icons there: filled while a VPN is connected, an outline when none is. |
+| 1.1.8   | 2026-12-29 | New menu bar icon: a shield with a bolt, filled while a VPN is connected, an outline when none is. |
 
 To cut a new release: bump the patch number in `VERSION`, then
 
@@ -330,8 +331,9 @@ asset signed with the same Developer ID team as the app.
   for Chrome automation run JavaScript in Chrome pages. Enable it only in the Gmail
   profile.
 - Nothing leaves the machine except the update check (an anonymous request for this
-  repository's latest release). No passwords are stored. The config file holds only
-  the email address, VPN prefix and two switches and is parsed, never executed; log,
+  repository's latest release). The only password the app can store is Check Point's, and only when you
+  save it: in your login Keychain, never in a file. The config file holds only the email
+  address, the VPN prefix and settings, and is parsed, never executed; log,
   state, and config files are created mode 600, and one-time codes are masked in the log.
 - An update is opened only after its SHA-256 matches GitHub's and its signature is a
   Developer ID Installer certificate of the running app's own team, so a changed or

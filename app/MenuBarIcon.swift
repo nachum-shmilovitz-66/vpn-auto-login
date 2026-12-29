@@ -6,8 +6,8 @@ import AppKit
 
 enum MenuBarIcon {
     // filled only when connected: a login under way keeps the outline, and the tooltip says "connecting…"
-    static let symbol = "key.icloud", filledSymbol = "key.icloud.fill"
-    static let size = NSImage.SymbolConfiguration(pointSize: 18, weight: .medium)   // 26 x 19 points
+    static let symbol = "bolt.shield", filledSymbol = "bolt.shield.fill"
+    static let size = NSImage.SymbolConfiguration(pointSize: 18.5, weight: .medium)
 
     // one VPN app as the tooltip shows it
     struct VPN: Equatable {
