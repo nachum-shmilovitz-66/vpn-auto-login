@@ -498,7 +498,8 @@ final class CheckPointLogin {
         a.messageText = why == .paused ? "The last Check Point login did not go through" : why == .refused ? "Check Point refused the password" : offer ? "Save your Check Point password?" : saved ? "Change the Check Point password" : "Save the Check Point password"
         switch why {
         case .refused:
-            a.informativeText = "Enter it again; Show password helps against typos.\n\nUntil then nothing is filled in, " +
+            a.informativeText = "If your work password changed, enter the new one. If not, enter it again; Show password helps " +
+                "against typos.\n\nUntil then nothing is filled in, " +
                 "because more wrong tries could lock your account."
         case .paused:
             a.informativeText = "Automatic login is paused. If you only missed the approval on your phone, choose " +

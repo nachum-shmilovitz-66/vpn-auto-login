@@ -294,6 +294,7 @@ https://github.com/nachum-shmilovitz-66/vpn-auto-login/releases.
 | 1.1.9   | 2026-12-29 | The menu bar icon is a little narrower and has the same size as FortiClient's. |
 | 1.1.10  | 2026-12-29 | Shorter menu: Restart Code Filling shows only when it is needed, or when you hold Option while you open the menu. |
 | 1.1.11  | 2026-12-29 | Settings on a company Mac says in words whether this network is the office, instead of a checkbox. Your own answer for a network can be forgotten there. |
+| 1.1.12  | 2026-12-30 | Check Point: the message about a refused password also says what to do when your work password changed. |
 
 To cut a new release: bump the patch number in `VERSION`, then
 
