@@ -2,7 +2,7 @@
 // Shows a shield with a bolt in the menu bar, runs the watcher as a child process, and
 // offers: a short status (full last log line in its tooltip), FortiClient's VPN
 // connections (Connect to <name> / Disconnect <name>), Restart Code Filling, Settings,
-// Report a Problem (zip for support, built by lib/collect-report.sh), Check for
+// Send Feedback (FeedbackReport.swift), Report a Problem (zip for support, built by lib/collect-report.sh), Check for
 // Updates (GitHub releases, also once a day), About, Quit.
 // After a Connect from this menu, the token dialog is moved off-screen while the
 // watcher fills it in, and put back if the watcher cannot.
@@ -14,6 +14,7 @@ import CryptoKit
 import Network
 import Security
 import ServiceManagement
+import SystemConfiguration
 import UserNotifications
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
@@ -41,6 +42,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private let confPath = NSString(string: "~/.vpn-auto-login.conf").expandingTildeInPath
     private var settings: SettingsWindow?
     private var scriptRestart = ScriptRestart()
+    private var feedback: FeedbackWindow?
+    private lazy var outbox = FeedbackOutbox(folder: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("VPN Auto Login/Feedback"), log: { [weak self] in self?.appLog($0) })
 
     // Settings, state and log kept their old names until 1.0.6 (Forti Auto Login).
     // A new file is never overwritten.
@@ -104,7 +108,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         pathMonitor.pathUpdateHandler = { [weak self] path in
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                let wasUp = self.networkUp
                 self.networkUp = path.status == .satisfied
+                if self.networkUp, !wasUp { self.outbox.networkCameUp() }
                 guard self.checkPoint.inUse, self.networkUp, OfficeNetwork.place == nil else { return }
                 OfficeNetwork.check { self.appLog("checkpoint: new network, " + ["office": "this is the office", "outside": "not the office"][$0.rawValue, default: "not clear whether it is the office"]) }
             }
@@ -126,6 +132,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             self?.maybeCheckForUpdate()
         }
         if checkPoint.inUse { checkPoint.refreshStatus() }
+        outbox.online = { [weak self] in self?.networkUp ?? false }
+        outbox.start()   // reports that could not be sent before
         refresh()
     }
 
@@ -150,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         accessibilityItem = menu.addItem(withTitle: "Grant Accessibility Permission…",
                                          action: #selector(openAccessibility), keyEquivalent: "")
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Send Feedback…", action: #selector(showFeedback), keyEquivalent: "")
         reportItem = menu.addItem(withTitle: "Report a Problem…", action: #selector(reportProblem), keyEquivalent: "")
         updateItem = menu.addItem(withTitle: "Check for Updates…", action: #selector(updatePicked), keyEquivalent: "")
         menu.addItem(withTitle: "About", action: #selector(showAbout), keyEquivalent: "")
@@ -673,8 +682,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         let size = h.seekToEndOfFile()
         h.seek(toFileOffset: size > 4096 ? size - 4096 : 0)
         let text = String(decoding: h.readDataToEndOfFile(), as: UTF8.self)
-        // Check Point's lines say nothing about FortiClient's login
-        guard let line = text.split(separator: "\n").last(where: { !$0.dropFirst(20).hasPrefix("checkpoint: ") }) else { return nil }
+        // Check Point's lines and Send Feedback's say nothing about FortiClient's login
+        guard let line = text.split(separator: "\n").last(where: { !$0.dropFirst(20).hasPrefix("checkpoint: ") && !$0.dropFirst(20).hasPrefix("feedback: ") }) else { return nil }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"
@@ -1424,6 +1433,74 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         Popup.show(a)
     }
 
+    // MARK: feedback (FeedbackReport.swift decides what a report may say)
+
+    @objc private func showFeedback() {
+        if feedback == nil {
+            feedback = FeedbackWindow(FeedbackHost(
+                facts: { [weak self] in self?.feedbackFacts() ?? FeedbackFacts() },
+                log: { [weak self] in self?.endOfLog() ?? "" },
+                names: { [weak self] in self?.feedbackNames($0) },
+                openMail: { NSWorkspace.shared.open($0) }), outbox: outbox)
+        }
+        feedback?.show()
+    }
+
+    private func feedbackFacts() -> FeedbackFacts {
+        func version(_ app: URL?) -> FeedbackVersion? {
+            FeedbackVersion(app.flatMap { NSDictionary(contentsOf: $0.appendingPathComponent("Contents/Info.plist")) }?["CFBundleShortVersionString"] as? String)
+        }
+        let find = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+        let fortiApp = URL(fileURLWithPath: "/Applications/FortiClient.app"), chrome = find("com.google.Chrome")
+        var f = FeedbackFacts()
+        f.app = FeedbackVersion(appVersion)
+        f.system = ProcessInfo.processInfo.operatingSystemVersion
+        #if !arch(arm64)
+        f.appleSilicon = false
+        #endif
+        f.forti = !FileManager.default.fileExists(atPath: fortiApp.path) ? .missing : fortiChosen ? .used : .unused
+        f.fortiVersion = version(fortiApp)
+        f.fortiConnections = vpnProfiles.count
+        f.checkPoint = !checkPoint.installed ? .missing : checkPoint.chosen ? .used : .unused
+        f.checkPointVersion = version(find(CheckPointLogin.bundleID))
+        f.chrome = chrome != nil
+        f.chromeVersion = version(chrome)
+        f.addressSet = isValidEmail(readConf()["GMAIL_ACCOUNT"] ?? "")
+        f.passwordSaved = CheckPointKeychain.exists
+        f.fortiReconnect = autoReconnect
+        f.checkPointLogin = checkPoint.automatic
+        f.checkPointReconnect = checkPoint.reconnects
+        f.openAtLogin = openAtLogin
+        f.accessibility = AXIsProcessTrusted()
+        f.codeFilling = watcher?.isRunning ?? false
+        return f
+    }
+
+    private func endOfLog() -> String {
+        guard let h = FileHandle(forReadingAtPath: logPath) else { return "" }
+        defer { h.closeFile() }
+        let size = h.seekToEndOfFile()
+        h.seek(toFileOffset: size > 262144 ? size - 262144 : 0)
+        return String(decoding: h.readDataToEndOfFile(), as: UTF8.self)
+    }
+
+    // what this Mac knows that must not be in a message; none of it is sent. Off the main
+    // thread, because macOS may ask a company's servers for the user's full name.
+    private func feedbackNames(_ done: @escaping ([String], Bool) -> Void) {
+        let address = readConf()["GMAIL_ACCOUNT"] ?? "", site = checkPoint.site?.name ?? "", conf = fortiVPNConf, askTrac = checkPoint.installed
+        DispatchQueue.global(qos: .userInitiated).async {
+            var host = [CChar](repeating: 0, count: 256)
+            gethostname(&host, 255)
+            var names = [NSUserName(), NSFullUserName(), address, OfficeNetwork.companyDomain ?? "", String(cString: host),
+                         SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "", site].flatMap(FeedbackWords.parts)
+            names += FeedbackWords.names(inProfiles: NSDictionary(contentsOfFile: conf)?["Profiles"] as? [String: Any] ?? [:])
+            DispatchQueue.main.async {
+                guard askTrac else { return done(names, true) }
+                CheckPointTool.run(["info"], limit: 5) { ok, out in done(names + FeedbackWords.names(inTrac: out), ok) }
+            }
+        }
+    }
+
     // MARK: problem report (zip built by lib/collect-report.sh, run as our child
     // so its permission probes see this app's grants, not Terminal's)
 
@@ -1559,6 +1636,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             change: { [weak self] in self?.applySetting($0) },
             password: { [weak self] in self?.checkPointPassword() },
             openLog: { [weak self] in self?.openLog() },
+            feedback: { [weak self] in self?.showFeedback() },
             hasCheckPoint: checkPoint.installed, hasLoginItem: loginItemSupported)
     }
 
@@ -1694,6 +1772,27 @@ extension AppDelegate {
             let a = why == .menu ? checkPoint.placeAlert() : checkPoint.passwordAlert(why).alert
             a.layout()
             if let v = a.window.contentView { v.wantsLayer = true; v.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor; save(v, "alert-" + name) }
+        }
+        // made-up reports; nothing is stored or sent
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("snap-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (dark, suffix) in [(true, "-dark"), (false, "-light")] {
+            let box = FeedbackOutbox(folder: folder, log: { _ in })
+            box.upload = { $1(.later(offline: true)) }
+            box.schedule = { _, _ in nil }
+            let w = FeedbackWindow(FeedbackHost(facts: feedbackFacts, log: { [weak self] in self?.endOfLog() ?? "" }, names: { $0(["Lisbon"], true) }, openMail: { _ in }), outbox: box)
+            w.window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            w.prepare()
+            if !dark {
+                w.message.string = "Reconnecting after sleep took ten minutes."
+                w.update()
+                w.send.performClick(nil)
+            }
+            w.message.string = "Connecting to Lisbon (192.0.2.7) fails since this morning."
+            w.impacts[1].state = .on
+            w.update()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            if let v = w.window.contentView?.superview { save(v, "feedback" + suffix) }
         }
         let a = checkPoint.disconnectedAlert("The login was probably not approved on your phone in time.")
         a.layout()

@@ -4,7 +4,7 @@ import AppKit
 
 @main
 enum SettingsTest {
-    static var values = SettingsValues(), changes: [SettingsChange] = [], mayBeEmpty = false, logs = 0
+    static var values = SettingsValues(), changes: [SettingsChange] = [], mayBeEmpty = false, logs = 0, feedbacks = 0
 
     static func check(_ name: String, _ good: Bool) { print((good ? "ok|" : "bad|") + name) }
 
@@ -23,7 +23,7 @@ enum SettingsTest {
             case .openAtLogin: break   // as when macOS refuses it
             default: break
             }
-        }, password: {}, openLog: { logs += 1 }, hasCheckPoint: checkPoint))
+        }, password: {}, openLog: { logs += 1 }, feedback: { feedbacks += 1 }, hasCheckPoint: checkPoint))
         s.read(fields: true)
         return s
     }
@@ -64,6 +64,8 @@ enum SettingsTest {
         check("a change macOS refused is shown as it is", s.openAtLogin.state == .on)
         s.log.performClick(nil)
         check("Open Log changes no setting", logs == 1 && changes.count == 2)
+        s.feedback.performClick(nil)
+        check("Send Feedback opens from Settings", feedbacks == 1 && changes.count == 2)
 
         s = window()
         s.forti.performClick(nil)

@@ -213,6 +213,27 @@ open -a "VPN Auto Login"
 Quit from the menu bar icon; that also stops the watcher. Do not run the Terminal
 watcher at the same time.
 
+## Sending feedback
+
+**Send Feedback…** in the menu (also in Settings > General) sends a message to the
+developer, without an account or email. The window shows everything that is sent, as it
+is sent, before you press Send:
+
+- your message, with addresses, codes and the names this Mac knows (user, computer,
+  company, VPN connections and servers) replaced by `[name]`, `[address]` and so on. The
+  app can't recognize everything, so leave passwords and names out and look at the result;
+- versions of the app, macOS, FortiClient, Check Point and Chrome, and which settings are on;
+- what the app did in the last 7 days, as a list of steps in fixed words. It is made from
+  the app's log, but no text of the log is copied. A checkbox leaves it out.
+
+No screenshot is taken, and the log file itself is never sent. A report that can't be
+sent now waits in `~/Library/Application Support/VPN Auto Login/Feedback/` (only you can
+read it, not in backups, at most 5 reports) and goes out when the network is back. After 14
+days the app stops trying, and deletes it once the window has shown it, or after 28 days.
+The window lists waiting reports with Send Now and Delete. The report goes over HTTPS to a
+small service the developer runs, which keeps it for 12 months. Like every website, that
+service sees the internet address the report comes from.
+
 ## Reporting a problem
 
 When a login is not filled in, the user picks **Report a Problem…** in the menu bar
@@ -268,7 +289,8 @@ entitlement (`app/VPNAutoLogin.entitlements`).
 ```
 
 Offline unit tests of the scripts (config parsing, email check, time limits, Gmail
-feed parsing, JavaScript escaping, report masks, every script compiles). They do not
+feed parsing, JavaScript escaping, report masks, Send Feedback against a server on this
+Mac, every script compiles). They do not
 drive Chrome, FortiClient or the app. Run them before every release.
 
 ## Releases
@@ -295,6 +317,7 @@ https://github.com/nachum-shmilovitz-66/vpn-auto-login/releases.
 | 1.1.10  | 2026-12-29 | Shorter menu: Restart Code Filling shows only when it is needed, or when you hold Option while you open the menu. |
 | 1.1.11  | 2026-12-29 | Settings on a company Mac says in words whether this network is the office, instead of a checkbox. Your own answer for a network can be forgotten there. |
 | 1.1.12  | 2026-12-30 | Check Point: the message about a refused password also says what to do when your work password changed. |
+| 1.2.0   | 2026-12-31 | Send Feedback… in the menu and in Settings: write to the developer without an account. The window shows everything that is sent; it is made from fixed sentences and your message, in which addresses, codes and known names are hidden, never from log text. One that can't be sent waits until you are online. |
 
 To cut a new release: bump the patch number in `VERSION`, then
 
@@ -335,7 +358,10 @@ asset signed with the same Developer ID team as the app.
   for Chrome automation run JavaScript in Chrome pages. Enable it only in the Gmail
   profile.
 - Nothing leaves the machine except the update check (an anonymous request for this
-  repository's latest release). The only password the app can store is Check Point's, and only when you
+  repository's latest release) and the feedback you send yourself. A feedback report is
+  built from fixed sentences, numbers and your cleaned message, never from copied log
+  text (`app/FeedbackReport.swift`); `tests/feedback.swift` puts made-up secrets into
+  every source and checks that none reaches the request. The only password the app can store is Check Point's, and only when you
   save it: in your login Keychain, never in a file. The config file holds only the email
   address, the VPN prefix and settings, and is parsed, never executed; log,
   state, and config files are created mode 600, and one-time codes are masked in the log.

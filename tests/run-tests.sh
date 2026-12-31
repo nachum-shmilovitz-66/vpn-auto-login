@@ -392,6 +392,23 @@ SWIFT
 else
     echo "  skip  swiftc not installed"
 fi
+echo "Send Feedback (app/Feedback*.swift), with made-up secrets in every source and a server on this Mac"
+if command -v swiftc >/dev/null && command -v python3 >/dev/null; then
+    if swiftc -swift-version 5 -parse-as-library -o "$T/feedback" "$DIR/tests/feedback.swift" "$DIR"/app/Feedback*.swift 2>"$T/feedback.err"; then
+        mkfifo "$T/port"; python3 "$DIR/tests/feedback-server.py" "$T/requests" > "$T/port" 2>/dev/null & server=$!
+        read -r port < "$T/port"
+        while IFS='|' read -r r name; do [[ "$r" == ok ]] && ok "$name" || bad "$name"; done < <("$T/feedback" "$port" 2>/dev/null || echo "bad|the test ended early")
+        kill "$server" 2>/dev/null; wait "$server" 2>/dev/null
+        eq "the request's headers say nothing about this Mac" "$(grep -aE '^[A-Z][A-Za-z-]+: ' "$T/requests" | grep -avE '^(Host|Content-Length|Content-Type|Accept|Accept-Encoding|Connection): ' | sort -u | tr -d '\r' | tr '\n' ',')" "Accept-Language: en,User-Agent: feedback/1,"
+    else
+        bad "Send Feedback compiles" "$(grep error "$T/feedback.err" | head -3)"
+    fi
+else
+    echo "  skip  swiftc or python3 not installed"
+fi
+eq "feedback code never touches the Keychain, a picture of the screen or another program" "$(cat "$DIR"/app/Feedback*.swift | sed 's|//.*||' | grep -cE 'Keychain\.|SecItem|CGWindow|CGDisplay|Process\(\)|NSPasteboard')" "0"
+eq "the app only asks whether a password is saved, for a report" "$(sed -n '/func feedbackFacts/,/^    }/p;/func feedbackNames/,/^    }/p' "$DIR/app/VPNAutoLogin.swift" | grep -oE 'Keychain\.[a-z]+' | sort -u | tr '\n' ' ')" "Keychain.exists "
+eq "Send Feedback stands above Report a Problem" "$(grep -oE 'withTitle: "(Send Feedback|Report a Problem)' "$DIR/app/VPNAutoLogin.swift" | head -1)" 'withTitle: "Send Feedback'
 # the password must never reach a command line, a file, the log or a notification
 eq "Check Point code starts no program and writes no file" \
     "$(grep -cE 'Process\(\)|osascript|write\(to|FileHandle|NSPasteboard' "$DIR/app/CheckPoint.swift")" "0"

@@ -8,6 +8,7 @@ struct SettingsHost {
     var change: (SettingsChange) -> Void
     var password: () -> Void
     var openLog: () -> Void
+    var feedback: () -> Void = {}
     var hasCheckPoint = true     // Check Point is installed on this Mac
     var hasLoginItem = true      // macOS 13 and later
 }
@@ -34,6 +35,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     let updates = NSButton(checkboxWithTitle: "Check for updates once a day", target: nil, action: nil)
     let password = NSButton(title: "Password…", target: nil, action: nil)
     let log = NSButton(title: "Open Log", target: nil, action: nil)
+    let feedback = NSButton(title: "Send Feedback…", target: nil, action: nil)
     private let fortiOff = SettingsWindow.note("FortiClient is turned off in General.", .secondaryLabelColor)
     private let checkPointOff = SettingsWindow.note("Check Point is turned off in General.", .secondaryLabelColor)
 
@@ -50,7 +52,8 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
                             (fortiReconnect, #selector(boxChanged(_:))), (checkPointLogin, #selector(boxChanged(_:))),
                             (checkPointReconnect, #selector(boxChanged(_:))), (office, #selector(boxChanged(_:))),
                             (openAtLogin, #selector(boxChanged(_:))), (updates, #selector(boxChanged(_:))),
-                            (forgetOffice, #selector(forgetPressed)), (password, #selector(passwordPressed)), (log, #selector(logPressed))] {
+                            (forgetOffice, #selector(forgetPressed)), (password, #selector(passwordPressed)), (log, #selector(logPressed)),
+                            (feedback, #selector(feedbackPressed))] {
             b.target = self
             b.action = action
         }
@@ -77,7 +80,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             general += [[label("VPN apps:"), forti], [none, checkPoint], [none, choiceError]]
         }
         if host.hasLoginItem { general.append([label("VPN Auto Login:"), openAtLogin]) }
-        general += [[host.hasLoginItem ? none : label("VPN Auto Login:"), updates], [label("Log:"), log]]
+        general += [[host.hasLoginItem ? none : label("VPN Auto Login:"), updates], [label("Feedback:"), feedback], [label("Log:"), log]]
         tabs.add("General", "gearshape", general)
         tabs.add("FortiClient", "envelope.badge.shield.half.filled", [
             [none, fortiOff],
@@ -186,6 +189,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     @objc private func forgetPressed() { apply(.forgetOffice) }
     @objc private func passwordPressed() { host.password() }
     @objc private func logPressed() { host.openLog() }
+    @objc private func feedbackPressed() { host.feedback() }
 
     // Return, Tab, or a click into another field
     func controlTextDidEndEditing(_ n: Notification) {
